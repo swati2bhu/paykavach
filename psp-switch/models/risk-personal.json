@@ -1,0 +1,26 @@
+{
+  "version": "risk-v1-personal",
+  "baseVersion": "risk-v1",
+  "features": [
+    "amount",
+    "newBeneficiary",
+    "timeOfDay",
+    "deviceChange",
+    "locationChange",
+    "pastAvgAmount",
+    "pastFrequency"
+  ],
+  "coef": [
+    0.010531947083446864,
+    0.00011805432579098342,
+    -0.0002447972621363462,
+    8.760924732215908e-05,
+    7.044415214093602e-05,
+    -0.07001645196973197,
+    -0.0004189795108086861
+  ],
+  "intercept": -0.1501578364794661,
+  "pastAvgAmount": 29705.88,
+  "pastFrequency": 17,
+  "note": "personal habit from 17 ALLOW pays"
+}

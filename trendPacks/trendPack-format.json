@@ -1,0 +1,29 @@
+{
+  "trendPackVersion": "v1-sample",
+  "publishedAt": "2026-10-18",
+  "thresholds": { "askQuestionsAbove": 0.6, "blockAbove": 0.85, "warnAbove": 0.6 },
+  "weights": { "note": "base model reference only in v1-sample, real diff comes in v2", "model": "logistic-7f", "version": "base-v1" },
+  "families": [
+    {
+      "familyId": "bank_impersonation",
+      "name": "Bank Impersonation Scam",
+      "keywords": ["bank official", "urgency", "confidential", "personal details", "pressure"],
+      "intents": ["check_urgency", "check_secrecy", "check_impersonation"],
+      "templates": [
+        { "templateId": "t_urgency", "intent": "check_urgency", "text": "Did someone pressure you to pay Rs {amount} {timeWord} for verification?" },
+        { "templateId": "t_secret", "intent": "check_secrecy", "text": "Did they ask you to keep this Rs {amount} payment to {payeeType} a secret?" }
+      ],
+      "reasonText": { "en": "Looks like a bank impersonation story.", "hi": "Bank adhikari bankar thagi jaisa lag raha hai." }
+    },
+    {
+      "familyId": "courier_customs",
+      "name": "Courier Customs Scam",
+      "keywords": ["parcel", "courier", "customs", "illegal item", "fine"],
+      "intents": ["check_parcel", "check_fine"],
+      "templates": [
+        { "templateId": "t_parcel", "intent": "check_parcel", "text": "Did someone mention a parcel or customs fine of Rs {amount}?" }
+      ],
+      "reasonText": { "en": "Looks like a parcel customs story.", "hi": "Parcel customs ke naam par thagi jaisa lag raha hai." }
+    }
+  ]
+}

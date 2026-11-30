@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PayKavach V1 — Solution document</title>
+<style>
+:root{--ink:#0b1220;--muted:#5b6b84;--line:#d8e0ea;--teal:#0aa89c;--teal-d:#0b5c56;--bg:#f4f7fb;--card:#fff;--ok:#0b7a4b}
+*{box-sizing:border-box}
+body{margin:0;font-family:Segoe UI,Arial,sans-serif;color:var(--ink);background:var(--bg);line-height:1.58}
+.banner{background:#0b5c56;color:#fff;text-align:center;font-size:12px;font-weight:800;letter-spacing:.08em;padding:8px 12px}
+.wrap{max-width:960px;margin:0 auto;padding:28px 22px 72px}
+.brand{color:var(--teal);font-size:12px;letter-spacing:.14em;font-weight:800}
+h1{margin:8px 0 8px;font-size:28px;line-height:1.25}
+.lede{font-size:16px;color:#243047;margin:0 0 16px}
+.sub{color:var(--muted);font-size:13px;margin:0 0 16px}
+.meta{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:20px}
+.meta span{background:#e8f7f5;color:var(--teal-d);border-radius:999px;padding:4px 10px;font-size:12px;font-weight:700}
+h2{margin:36px 0 12px;font-size:20px;border-bottom:2px solid var(--teal);padding-bottom:6px}
+h3{margin:22px 0 8px;font-size:16px}
+p,li{font-size:14.5px}
+table{width:100%;border-collapse:collapse;margin:10px 0 16px;background:var(--card);font-size:13px}
+th,td{border:1px solid var(--line);padding:8px 10px;vertical-align:top;text-align:left}
+th{background:var(--ink);color:#3dd6c6}
+code,pre{font-family:Consolas,monospace}
+code{background:#eef3f8;padding:1px 5px;border-radius:4px;font-size:12px}
+pre{background:#0b1220;color:#e8eef7;padding:12px 14px;border-radius:10px;overflow:auto;font-size:12px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px 18px;margin:12px 0}
+.rule{background:#fff6e8;border-left:4px solid #e0a100;padding:12px 14px;margin:14px 0}
+.okbox{background:#eaf8f1;border-left:4px solid var(--ok);padding:12px 14px;margin:14px 0}
+.warnbox{background:#fdecec;border-left:4px solid #7a1212;padding:12px 14px;margin:14px 0}
+.toc a{color:var(--teal-d);text-decoration:none}
+.toc li{margin:4px 0}
+ol.flow{margin:8px 0 0;padding-left:20px}
+ol.flow li{margin:8px 0}
+.note{font-size:13px;color:var(--muted)}
+@media print{body{background:#fff}.wrap{max-width:none;padding:12px}.card{break-inside:avoid}h2{break-after:avoid}}
+</style>
+</head>
+<body>
+<div class="banner">PAYKAVACH V1 · LAB SOLUTION · UAT HANDOFF FOR ONE UPI APP</div>
+<div class="wrap">
+<div class="brand">PAYKAVACH · ON-DEVICE UPI FRAUD CHECK</div>
+<h1>Solution document</h1>
+<p class="sub">What the system is, how a payment is scored, how a question reaches the customer, and what a UPI app team needs for a one-user UAT.</p>
+<p class="lede">PayKavach pauses an unusual UPI payment <b>before PIN</b>. The phone scores the payment. The bank keeps the customer’s habit and the official fraud pack. NPCI is not called while the customer is paying.</p>
+<div class="meta">
+  <span>SDK on the phone</span>
+  <span>PSP at the bank</span>
+  <span>NPCI publishes the pack</span>
+  <span>No LLM inside the SDK</span>
+</div>
+
+<h2 id="toc">Contents</h2>
+<ol class="toc">
+  <li><a href="#idea">Idea</a></li>
+  <li><a href="#pieces">What the solution is made of</a></li>
+  <li><a href="#pay">Payment pipeline</a></li>
+  <li><a href="#score">How risk is scored</a></li>
+  <li><a href="#questions">How the question is chosen and shown</a></li>
+  <li><a href="#habit">What the phone remembers about the user</a></li>
+  <li><a href="#llm">Where an LLM fits</a></li>
+  <li><a href="#apis">APIs the bank must host</a></li>
+  <li><a href="#uat">What to share with BHIM or PhonePe for one-user UAT</a></li>
+  <li><a href="#lab">Lab layout and how to run it</a></li>
+</ol>
+
+<h2 id="idea">1. Idea</h2>
+<p>The UPI app still owns PIN, collect, and money movement. PayKavach only answers one question: does this payment look like this user’s habit, and does it match a known scam?</p>
+<div class="okbox">Routine payments stay quiet. A payment that scores above 0.6 asks Yes/No questions about the pattern that raised the score, then returns ALLOW, WARN, or BLOCK. The app maps those to pay, hold, or stop.</div>
+<p>Name, mobile, account, VPA, SMS, and chat are not stored. The score uses amount and six flags only.</p>
+
+<h2 id="pieces">2. What the solution is made of</h2>
+<table>
+  <tr><th>Piece</th><th>Who runs it</th><th>Role</th></tr>
+  <tr><td>PayKavach SDK (Android AAR)</td><td>Inside BHIM, PhonePe, GPay, or a bank UPI app</td><td>Score the payment, show questions, return ALLOW / WARN / BLOCK. This is the only module the app team embeds.</td></tr>
+  <tr><td>PSP switch</td><td>Bank data centre</td><td>Serve personal weights and habit, cache the fraud pack, queue fraud reports.</td></tr>
+  <tr><td>NPCI switch</td><td>NPCI</td><td>Publish the official fraud pack. Receive anonymous outcomes later. Never called during Pay.</td></tr>
+  <tr><td>Trend pack</td><td>File <code>trendPacks/trendPack-vN.json</code></td><td>Scam families, follow-up templates, and the cut-off numbers 0.6 and 0.85.</td></tr>
+</table>
+<p>In this lab the same jobs are also written in Python (<code>psp-switch</code>, <code>central-switch</code>) and in two demo pages (<code>psp-app/static/app.html</code>, <code>psp-app/static/pay.html</code>). The source of truth for the phone is the SDK.</p>
+<div class="card">
+  <b>Code that matters</b>
+  <ul>
+    <li><code>paykavach-sdk/.../Engine.java</code> — score, which question, ALLOW / WARN / BLOCK</li>
+    <li><code>paykavach-sdk/.../PayKavach.java</code> — the calls the UPI app makes</li>
+    <li><code>trendPacks/trendPack-v2.json</code> — live pack (highest version number wins)</li>
+    <li><code>psp-switch/models/risk-v1.json</code> — base weights</li>
+    <li><code>psp-switch/app.py</code> — bank APIs the phone calls in the background</li>
+  </ul>
+</div>
+
+<h2 id="pay">3. Payment pipeline</h2>
+<ol class="flow">
+  <li>The customer taps Pay. The app fills seven facts: amount, new payee, time of day, new device, new place, usual amount, usual count of payments.</li>
+  <li>The app calls <code>PayKavach.evaluate(features)</code>. This does not use the network.</li>
+  <li>The SDK reads habit and weights already stored on the phone and computes a risk from 0 to 1.</li>
+  <li>Risk at or below 0.6: decision is ALLOW. No question. UPI continues toward PIN.</li>
+  <li>Risk above 0.6: the SDK builds one question per pattern that fired, and <code>currentQuestion()</code> returns the first sentence.</li>
+  <li>The app shows that sentence. Each Yes or No is <code>answer(yesOrNo)</code>. The method returns the next sentence, or an empty string when it is time to decide.</li>
+  <li>After the pattern questions, one follow-up comes from the matched scam family in the fraud pack. If no family matches, the follow-up is the fixed UPI PIN / OTP line.</li>
+  <li><code>decide()</code> returns ALLOW, WARN, or BLOCK. WARN and BLOCK do not raise the user’s usual amount.</li>
+</ol>
+<div class="rule">Later, when the app is open, the phone may call the bank: pull weights, pull the fraud pack, and report a fraud outcome. Those calls are not on the Pay button.</div>
+
+<h2 id="score">4. How risk is scored</h2>
+<p>Seven features, in this order: amount, new beneficiary, time of day, device change, location change, past average amount, past frequency.</p>
+<p>When weights are on the phone:</p>
+<pre>risk = sigmoid(intercept + sum of coefficient × feature)</pre>
+<p>In the lab weights, amount pushes the score up and the user’s usual amount pushes it down. The other five coefficients are very small.</p>
+<p>A guard always applies: if the amount is more than <b>3 times</b> the usual amount, risk is at least <b>0.75</b>, so questions still appear.</p>
+<p>If weights are missing, a point rule is used instead. It starts at 0.10, then adds 0.45 above 3× usual amount (or 0.20 above 1.5×), 0.15 for a new payee, 0.08 for a new device, 0.08 for a new place, and 0.10 at night.</p>
+<table>
+  <tr><th>Risk</th><th>Result</th></tr>
+  <tr><td>At or below 0.6 (<code>askQuestionsAbove</code>)</td><td>ALLOW. No questions.</td></tr>
+  <tr><td>Above 0.6</td><td>Ask the pattern questions, then decide.</td></tr>
+</table>
+<p>After the answers, confidence is:</p>
+<pre>confidence = risk × 0.4 + pattern signals × 0.2 + follow-up signals × 0.3 + 0.1</pre>
+<table>
+  <tr><th>After answers</th><th>Result</th></tr>
+  <tr><td>Follow-up Yes matches the scam family</td><td>BLOCK</td></tr>
+  <tr><td>Confidence above 0.85</td><td>BLOCK</td></tr>
+  <tr><td>Confidence above 0.6</td><td>WARN</td></tr>
+  <tr><td>Otherwise</td><td>ALLOW</td></tr>
+</table>
+<p>The cut-offs live in the trend pack, not in the formula. Editing <code>trendPack-v2.json</code> changes 0.6 and 0.85. Restart the PSP after a hand edit so it drops its in-memory copy, then pull the pack again on the app.</p>
+<div class="card">
+  <b>A new payee by itself does not open questions.</b>
+  <p>A new beneficiary adds about 0.15 on the point rule, so the score stays near 0.25. The customer sees a question only when the score is already above 0.6, usually because the amount is far above habit or several flags are on together.</p>
+</div>
+
+<h2 id="questions">5. How the question is chosen and shown</h2>
+<p>The sentences are fixed lists in <code>Engine.java</code>. There is no model call on this path. <code>questionsFor()</code> checks the pattern and picks one line from the matching list. The same payment keeps that line. The next payment can show different words. Yes is the risky answer on every line.</p>
+<table>
+  <tr><th>What raised the score</th><th>List in Engine.java</th><th>Example the customer can see</th></tr>
+  <tr><td>Amount above 3× usual</td><td><code>AMOUNT</code></td><td>This amount is much higher than you usually pay. Did someone push you to send it?</td></tr>
+  <tr><td>New payee</td><td><code>NEW_PAYEE</code></td><td>Are you paying someone you have not paid before?</td></tr>
+  <tr><td>Night</td><td><code>NIGHT</code></td><td>Is someone asking you to pay at this late hour?</td></tr>
+  <tr><td>New device</td><td><code>DEVICE</code></td><td>Are you paying from a phone you do not usually use?</td></tr>
+  <tr><td>New place</td><td><code>LOCATION</code></td><td>Are you paying from a place you do not usually use?</td></tr>
+  <tr><td>Score is high and none of the above fired</td><td><code>UNUSUAL</code></td><td>This payment looks unusual for you. Did someone ask you to make it?</td></tr>
+</table>
+<p>Order on screen is the table order. On the demo form (₹5,000 against a ₹800 habit, new payee, night, new device, new place) the <b>amount</b> question is first. The new-payee question is second.</p>
+<p>Each line has a hidden tag: the factor, and the fact that Yes is risky. The decision uses that tag. Rewording the sentence does not change the score.</p>
+<p>The app shows the string from <code>PayKavach.currentQuestion()</code>. It does not build the sentence itself.</p>
+<pre>PayKavach.init(context, pspBaseUrl, "psp-uat-01");
+// app open, not on the Pay button
+PayKavach.get().pullModel();
+PayKavach.get().pullPack();
+
+EvaluateResult ev = PayKavach.get().evaluate(features);
+if (!ev.needsQuestions()) {
+    // ALLOW — continue to UPI PIN
+} else {
+    String q = PayKavach.get().currentQuestion();
+    String next = PayKavach.get().answer(userTappedYes);
+    if (next.isEmpty()) {
+        DecideResult d = PayKavach.get().decide();
+        // d.decision is ALLOW, WARN, or BLOCK
+    }
+}</pre>
+<p>The demo page <code>psp-app/static/pay.html</code> copies the same lists in the browser. <code>showQ()</code> writes the sentence into the question element. That page is for a lab demo. BHIM and PhonePe integrate the AAR, not this page.</p>
+
+<h2 id="habit">6. What the phone remembers about the user</h2>
+<p>One habit per phone, not a set of named patterns such as “night payer” or “salary-day payer”.</p>
+<table>
+  <tr><th>File on the phone</th><th>Contents</th></tr>
+  <tr><td><code>habit.json</code></td><td>Usual amount and usual payment count. Default usual amount is 800 until a model pull. WARN and BLOCK do not raise the average.</td></tr>
+  <tr><td><code>pays.json</code></td><td>Last 20 finished payments: amount, new payee, time of day, decision. Device and place are used in the live score and then dropped.</td></tr>
+  <tr><td><code>model.json</code></td><td>One weight set: seven coefficients and one intercept, plus the habit numbers from the bank.</td></tr>
+  <tr><td><code>pack.json</code></td><td>Last fraud pack: thresholds and scam families.</td></tr>
+</table>
+
+<h2 id="llm">7. Where an LLM fits</h2>
+<div class="warnbox">The SDK does not call an LLM. Pattern questions come from the lists in <code>Engine.java</code>.</div>
+<p>The only language-model call in this lab is optional and off the phone. After the pattern questions, the demo page may ask the PSP to reword the scam-family follow-up:</p>
+<ul>
+  <li>Page: <code>psp-app/static/pay.html</code> calls <code>POST /psp/rewrite</code> on port 8081.</li>
+  <li>Server: <code>psp-switch/app.py</code> calls Phi-3 at <code>http://127.0.0.1:11434</code>.</li>
+  <li>If the PSP or Phi-3 is down, the original follow-up line is kept.</li>
+</ul>
+<p>A small model can be added inside the SDK later. The sound place for it is in the background: it writes extra wordings for a factor the rule already chose, and Pay only reads a saved line. The rule still chooses the pattern and which answer is risky. Running a model on the Pay tap adds a wait on low-end phones and can flip the meaning of Yes.</p>
+
+<h2 id="apis">8. APIs the bank must host</h2>
+<p>The phone talks only to the PSP. Production Pay must not depend on the server twins <code>/psp/evaluate</code>, <code>/psp/match</code>, and <code>/psp/decide</code>. Those exist so the lab can compare results.</p>
+<table>
+  <tr><th>Call</th><th>When</th><th>Purpose</th></tr>
+  <tr><td><code>GET /model/current</code></td><td>App open</td><td>Weights, intercept, <code>pastAvgAmount</code>, <code>pastFrequency</code> for this user.</td></tr>
+  <tr><td><code>GET /psp/trendPack</code></td><td>App open</td><td>Thresholds and scam families. The phone caches them.</td></tr>
+  <tr><td><code>POST /psp/outcome</code></td><td>After a decision, if fraud is reported</td><td>Anonymous line: psp id, family, risk, confidence, decision, pack version. Must not block Pay.</td></tr>
+  <tr><td><code>POST /psp/pattern</code></td><td>When the bank asks</td><td>Last payments so the bank can rebuild habit from ALLOW rows.</td></tr>
+</table>
+<p>NPCI, in the background only:</p>
+<ul>
+  <li><code>GET /packs/current</code> and <code>GET /packs/delta?since=vN</code> — PSP pulls the official pack.</li>
+  <li><code>POST /reports/outcome</code> — PSP forwards queued reports when an operator sends them.</li>
+</ul>
+
+<h2 id="uat">9. What to share with BHIM or PhonePe for one-user UAT</h2>
+<p>The app team embeds one file. They do not receive the PSP server, the NPCI switch, or the HTML demos.</p>
+<ol class="flow">
+  <li>Build the AAR: open <code>paykavach-sdk</code> and run Gradle <code>:sdk:assembleRelease</code>. Output: <code>sdk/build/outputs/aar/sdk-release.aar</code>. Share it as <code>paykavach-sdk-v1.aar</code>.</li>
+  <li>They add <code>implementation files("libs/paykavach-sdk-v1.aar")</code>.</li>
+  <li>Give them a UAT base URL the phone can open over HTTPS. <code>127.0.0.1</code> on the phone is the phone, not your PC.</li>
+  <li>Give them one id string, for example <code>psp-uat-01</code>, passed to <code>PayKavach.init</code>.</li>
+  <li>Give them the call order in section 5. <code>pullModel</code> and <code>pullPack</code> run when the app opens. <code>evaluate</code>, <code>answer</code>, and <code>decide</code> run on Pay with no network.</li>
+</ol>
+<p>Your UAT PSP must already answer, for that one user:</p>
+<ul>
+  <li><code>GET /model/current</code> including <code>pastAvgAmount</code></li>
+  <li><code>GET /psp/trendPack</code></li>
+  <li><code>POST /psp/outcome</code> if they will try the report step</li>
+</ul>
+<p>Until the first two pulls succeed, the phone can still score with the built-in amount rule. It will not yet have this user’s habit or the fraud pack. Minimum SDK is Android 24. The library already declares the internet permission for the background pulls.</p>
+
+<h2 id="lab">10. Lab layout and how to run it</h2>
+<table>
+  <tr><th>Folder</th><th>What it is</th><th>Port in this lab</th></tr>
+  <tr><td><code>paykavach-sdk/</code></td><td>Android library</td><td>—</td></tr>
+  <tr><td><code>psp-app/static/</code></td><td>Browser stand-in for the UPI app</td><td>Open the HTML file</td></tr>
+  <tr><td><code>psp-switch/</code></td><td>Bank switch (Python)</td><td>8081</td></tr>
+  <tr><td><code>central-switch/</code></td><td>NPCI switch (Python)</td><td>8082</td></tr>
+  <tr><td><code>trendPacks/</code></td><td>Versioned fraud packs</td><td>Read by both switches</td></tr>
+  <tr><td><code>docs/</code></td><td>This document and the PSP technical specification</td><td>—</td></tr>
+</table>
+<p>Start the NPCI switch, then the PSP switch. Open <code>psp-app/static/pay.html</code> for a phone-shaped Pay screen, or <code>app.html</code> for the three-column lab (app, PSP, NPCI). The Java boots <code>psp-switch-boot</code> and <code>central-switch-boot</code> are alternate hosts for the same roles.</p>
+<p class="note">Related specification: <code>docs/PayKavach-PSP-TSD.html</code> (bank API detail). This page is the solution overview for the current V1 behaviour, including pattern questions.</p>
+</div>
+</body>
+</html>

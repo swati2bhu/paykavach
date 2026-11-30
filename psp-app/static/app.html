@@ -1,0 +1,362 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UPI App → PSP Switch → NPCI Switch (V1 test)</title>
+<style>
+body{font-family:Segoe UI,Arial;margin:0;background:#1a2234;color:#f4f7fb}
+.w{max-width:1400px;margin:14px auto;display:flex;gap:12px;padding:0 12px}
+.col{flex:1;background:#0b1220;border-radius:16px;padding:16px;min-height:700px}
+.brand{color:#3dd6c6;font-size:11px;letter-spacing:.08em;font-weight:700;text-align:center}
+h2{text-align:center;margin:6px 0;font-size:17px}.sub{color:#9aa7bd;font-size:12px;text-align:center}
+label{font-size:12px;color:#9aa7bd}input,select{width:100%;padding:9px;border:0;border-radius:10px;background:#121a2b;color:#f4f7fb;margin:3px 0 7px}
+button{border:0;border-radius:10px;padding:11px;font-weight:700;cursor:pointer;margin-top:8px;width:100%}
+.p{background:#3dd6c6;color:#06221f}.g{background:#2a3a58;color:#fff}.y{background:#3ecf8e}.n{background:#ff6b6b}
+.q{font-size:17px;margin:10px 0}.log{background:#0a0f1c;border-radius:10px;padding:10px;font-size:12px;color:#9aa7bd;white-space:pre-wrap;max-height:300px;overflow:auto;margin-top:8px}
+.res{background:#121a2b;border-radius:12px;padding:12px;margin-top:8px;font-size:13px}
+.grid2{display:flex;gap:8px}.grid2>div{flex:1}.row{display:flex;gap:8px}.row button{flex:1}
+ small{color:#9aa7bd}
+ul.clean{margin:6px 0 0;padding-left:18px;font-size:12px;color:#9aa7bd}
+ul.clean li{margin:4px 0;line-height:1.4}
+ul.clean li.app{background:#132032;border-radius:8px;padding:5px 8px;list-style:none;margin-left:-18px}
+ul.loglist{margin:0;padding:0;list-style:none}
+ul.loglist li{background:#121a2b;border-radius:8px;padding:6px 8px;margin:0 0 6px;word-break:break-word;border-left:3px solid #2a3a58}
+ul.loglist li.b-app{border-color:#3dd6c6}
+ul.loglist li.b-psp{border-color:#3ecf8e}
+ul.loglist li.b-npci{border-color:#a78bfa}
+ul.loglist li.b-err{border-color:#ff6b6b}
+ul.loglist li .tm{color:#5b6b84;font-size:10px;margin-right:6px}
+.tit{font-size:12px;font-weight:700;color:#3dd6c6;margin-bottom:2px}
+</style>
+</head>
+<body>
+<div class="w">
+<div class="col">
+<div class="brand">UPI APP (customer phone)</div>
+<h2>Send money</h2>
+<label>Amount</label><input id="amount" type="number" value="5000">
+<div class="grid2"><div><label>New payee?</label><select id="nb"><option value="1" selected>Yes</option><option value="0">No</option></select></div>
+<div><label>Time</label><select id="tod"><option value="0">0 Day</option><option value="2" selected>2 Night</option></select></div></div>
+<div class="grid2"><div><label>New Device?</label><select id="dc"><option value="1" selected>Yes</option><option value="0">No</option></select></div>
+<div><label>New Location?</label><select id="lc"><option value="1" selected>Yes</option><option value="0">No</option></select></div></div>
+<div class="grid2"><div><label>Past avg</label><input id="avg" type="number" value="800"></div><div><label>Freq</label><input id="fr" type="number" value="5"></div></div>
+<button class="p" id="payBtn" onclick="pay()">Proceed to pay</button>
+<span id="verLine" style="display:none"></span>
+<div class="q" id="qq"></div>
+<div class="row" id="ynRow" style="display:none"><button class="n" onclick="a(false)">No</button><button class="y" onclick="a(true)">Yes</button></div>
+<div class="res" id="res" style="display:none"></div>
+<button class="g" onclick="manualSend()">Report fraud to PSP</button>
+<button class="g" onclick="pullBrains()">Pull latest fraudPack from PSP</button>
+<button class="g" onclick="pullModel()">Pull updated model from PSP</button>
+<div class="res" style="border:1px dashed #3dd6c6"><div class="tit">📱 App diary (what your phone did)</div><ul class="clean" id="appPlain"><li>Tap Proceed to start. Notes appear here as bullets.</li></ul><button class="g" onclick="clearAppLog()">Clear App diary</button></div>
+</div>
+<div class="col">
+<div class="brand">PSP SWITCH (bank server :8081)</div>
+<button class="g" onclick="sync()">Pull latest fraudPack from NPCI</button>
+<button class="g" onclick="pullPattern()">Pull customer pattern</button>
+<button class="p" onclick="updateModel()">Update model from pattern</button>
+<button class="p" onclick="pushBrains()">Push updated weights to App</button>
+<button class="g" onclick="pack()">Show PSP trendPack version</button>
+<button class="p" onclick="forwardQueue()">Push stored fraud to NPCI</button>
+<div class="log" id="log"><ul class="loglist" id="logList"></ul></div>
+<div class="res" id="rep" style="display:none"></div>
+<div class="res" style="border:1px dashed #3dd6c6"><div class="tit">📡 PSP plain (server side only)</div><ul class="clean" id="plainList"><li>PSP background notes appear here.</li></ul><button class="g" onclick="clearPspLogs()">Clear PSP trace</button></div>
+</div>
+<div class="col">
+<div class="brand">NPCI SWITCH (:8082 trendPacks)</div>
+<h2>NPCI live</h2>
+<button class="g" onclick="npci()">Show ecosystem fraudTrendReport</button>
+<label>New family name</label><input id="nfName" value="Job offer scam">
+<label>Keywords</label><input id="nfKw" value="urgent, job offer, joining fee">
+<label>Follow-up question</label><input id="nfQ" value="Did someone ask a joining fee of Rs {amount} for a job?">
+<button class="p" onclick="publishFamily()">Publish new family</button>
+<div class="log" id="npci"><ul class="loglist" id="npciList"></ul></div>
+<div class="res" id="npciPlain"><ul class="clean" id="npciPlainList"></ul></div>
+</div>
+</div>
+<script>
+const PSP="http://127.0.0.1:8081";
+const NPCI="http://127.0.0.1:8082";
+let stage1=[],stageMeta=[],si=0,gA=[],fam=null,nA=[],risk=0,packV="",LRW=null,modelV="",TP=null,followQ="";const LOCAL=true;
+const FACTOR_LINES={
+amount:["This amount is much higher than you usually pay. Did someone push you to send it?","Are you sending this much because someone told you to do it now?","Is this amount bigger than your normal payments because someone is rushing you?"],
+new_payee:["Are you paying someone you have not paid before?","This looks like a new beneficiary. Is that right?","Is this the first time you are paying this person?"],
+night:["Is someone asking you to pay at this late hour?","Did someone tell you this payment cannot wait until daytime?","Are you paying now because someone is rushing you tonight?"],
+device:["Are you paying from a phone you do not usually use?","Did you switch to a new device for this payment?","Is this payment being made from a new phone?"],
+location:["Are you paying from a place you do not usually use?","Is this payment happening away from your normal location?","Have you changed location for this payment?"],
+unusual:["This payment looks unusual for you. Did someone ask you to make it?","Something about this payment does not match your habit. Is someone pushing you to pay?","Does this payment feel out of the ordinary because someone told you to send it?"]
+};
+const FACTOR_META={amount:["About this amount",0.4],new_payee:["New payee",0.3],night:["Time of this payment",0.2],device:["New device",0.25],location:["New place",0.25],unusual:["Unusual payment",0.4]};
+function factorQuestions(b){
+  const salt=(Date.now()^((Math.random()*1e9)|0))>>>0;
+  const avg=Math.max(+b.pastAvgAmount||+b.pastAvg||1,1);
+  const ids=[];
+  if(+b.amount>3*avg)ids.push("amount");
+  if(+b.newBeneficiary===1)ids.push("new_payee");
+  if(+b.timeOfDay>=2)ids.push("night");
+  if(+b.deviceChange===1)ids.push("device");
+  if(+b.locationChange===1)ids.push("location");
+  if(!ids.length)ids.push("unusual");
+  return ids.map((id,slot)=>{
+    const lines=FACTOR_LINES[id];
+    const meta=FACTOR_META[id];
+    return {factor:id,label:meta[0],text:lines[(salt+slot*3)%lines.length],riskyYes:true,weight:meta[1],yes:null};
+  });
+}
+let lastDec=null,lastRes=null,lastRisk=0,lastFam=null,pays=[];
+try{pays=JSON.parse(localStorage.getItem("pk_pays")||"[]")||[];}catch(e){pays=[];}
+document.getElementById('verLine').textContent="No brains yet. Press Push on PSP side.";
+function verLine(){document.getElementById('verLine').textContent="App has trendPack "+(TP&&TP.version||"?")+" ("+((TP&&TP.families||[]).length)+" families) + "+(modelV||"no LR")+" (manual push).";}
+function applyHabit(avg,freq){
+  if(avg==null&&freq==null)return;
+  if(avg!=null)document.getElementById('avg').value=Math.round(avg);
+  if(freq!=null)document.getElementById('fr').value=freq;
+  try{localStorage.setItem("pk_habit",JSON.stringify({avg:+document.getElementById('avg').value,freq:+document.getElementById('fr').value}));}catch(e){}
+}
+function applyWeights(m){
+  if(!m||!m.coef)return;
+  LRW=m;modelV=m.version||modelV;
+  applyHabit(m.pastAvgAmount,m.pastFrequency);
+  try{localStorage.setItem("pk_model",JSON.stringify(m));}catch(e){}
+}
+function applyPack(t){
+  if(!t)return;
+  TP=t;packV=t.version||t.trendPackVersion||packV;
+  try{localStorage.setItem("pk_pack",JSON.stringify(t));}catch(e){}
+}
+function restoreApp(){
+  try{
+    const p=JSON.parse(localStorage.getItem("pk_pack")||"null");
+    if(p)applyPack(p);
+    const m=JSON.parse(localStorage.getItem("pk_model")||"null");
+    if(m&&m.coef){LRW=m;modelV=m.version||modelV;}
+    if(m&&m.pastAvgAmount!=null){applyHabit(m.pastAvgAmount,m.pastFrequency);return;}
+    const h=JSON.parse(localStorage.getItem("pk_habit")||"null");
+    if(h&&h.avg)applyHabit(h.avg,h.freq);
+  }catch(e){}
+}
+restoreApp();
+async function pushBrains(){
+  try{
+    const m=await (await fetch(PSP+"/model/current")).json();applyWeights(m);
+    const t=await (await fetch(PSP+"/psp/trendPack")).json();applyPack(t);
+    verLine();
+    AP("PSP pushed "+modelV+" to App. Next Pay uses your updated habit.");
+    P("Pushed "+modelV+" + pack "+packV+" to App.");
+    L("Pushed "+modelV+" to App.");
+  }catch(e){L("Push failed (PSP :8081 down?): "+e);AP("Push failed. Is PSP :8081 running?");}
+}
+async function pullBrains(){
+  try{
+    const m=await (await fetch(PSP+"/model/current")).json();applyWeights(m);
+    const t=await (await fetch(PSP+"/psp/trendPack")).json();applyPack(t);
+    verLine();
+    AP("App pulled fraudPack "+packV+" + "+modelV+" from PSP.");
+    P("App pulled "+modelV+" + "+packV+".");
+    L("App pulled "+modelV+" + "+packV+" from PSP.");
+  }catch(e){AP("Pull failed. Is PSP :8081 running?");}
+}
+async function pullModel(){
+  try{
+    const m=await (await fetch(PSP+"/model/current")).json();applyWeights(m);
+    AP("App pulled model "+modelV+". Past avg now "+v('avg')+", freq "+v('fr')+".");
+    P("App pulled model "+modelV+".");
+    L("App pulled model "+modelV);
+  }catch(e){AP("Pull model failed. Is PSP :8081 running?");}
+}
+async function pullPattern(){
+  if(!pays.length){P("No pays on App yet. Do a few Proceed first.");return;}
+  try{
+    const res=await fetch(PSP+"/psp/pattern",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({pays})});
+    const r=await res.json();
+    if(!res.ok||r.ok===false){P("Pull failed: "+(r.error||r.detail||("HTTP "+res.status))+". Stop old PSP and start again on 8081.");return;}
+    P("Stored "+r.count+" pays at PSP. Habit avg Rs "+r.pastAvgAmount+" from ALLOW only. App past avg not changed.");
+    L("PSP pulled customer pattern: "+r.count+" pays, ALLOW avg "+r.pastAvgAmount);
+    AP("PSP stored your pattern. This App past avg is unchanged until you pull the updated model.");
+  }catch(e){P("Pull pattern failed. Restart PSP :8081.");}
+}
+async function updateModel(){
+  try{
+    const r=await (await fetch(PSP+"/psp/pattern/update",{method:"POST"})).json();
+    if(!r.ok){P("Update failed: "+(r.error||"unknown"));return;}
+    const m=await (await fetch(PSP+"/model/current")).json();applyWeights(m);
+    P("Model updated to "+r.version+". App past avg synced to Rs "+v('avg')+".");
+    L("PSP updated model "+r.version+" and synced App to "+v('avg'));
+    AP("Past avg on this App is now Rs "+v('avg')+", same as PSP.");
+  }catch(e){P("Update failed. Restart PSP :8081.");}
+}
+function fillLocal(t,b){const tw=(+b.timeOfDay>=2?"tonight":"today");return (t||"").replace("{amount}",b.amount).replace("{timeWord}",tw).replace("{payeeType}",+b.newBeneficiary?"stranger":"known person");}
+function localEvaluate(b){
+  let lr=lrLocal(b);
+  let rr=lr;
+  if(rr==null){rr=0.1;if(b.amount>3*Math.max(b.pastAvgAmount,1))rr+=0.45;else if(b.amount>1.5*Math.max(b.pastAvgAmount,1))rr+=0.2;rr+=0.15*(+b.newBeneficiary)+0.08*(+b.deviceChange)+0.08*(+b.locationChange);if(+b.timeOfDay>=2)rr+=0.1;rr=Math.round(Math.min(1,rr)*100)/100;}
+  const avg=Math.max(b.pastAvgAmount,1);
+  if(b.amount>3*avg)rr=Math.max(rr||0,0.75);
+  rr=Math.round(Math.min(1,rr)*100)/100;
+  const th=(TP&&TP.thresholds)||{askQuestionsAbove:0.6};
+  if(rr<=(th.askQuestionsAbove||0.6)) return {risk:rr,decision:"ALLOW",trendPackVersion:TP&&TP.version||"?",modelVersion:(modelV||"rule")+"-local",stage1:[],factors:[]};
+  const factors=factorQuestions(b);
+  return {risk:rr,decision:"CHALLENGE",trendPackVersion:TP&&TP.version||"?",modelVersion:(modelV||"rule")+"-local",stage1:factors.map(q=>q.text),factors:factors};
+}
+function saidYes(a){return (a||"").trim().toLowerCase().startsWith("yes");}
+function saidNo(a){return (a||"").trim().toLowerCase().startsWith("no");}
+function localMatch(){
+  const yesOnly=gA.filter(saidYes).join(" ").toLowerCase();
+  let best=null,bs=0;
+  (TP&&TP.families||[]).forEach(f=>{const kws=f.keywords||[];let h=0;kws.forEach(k=>{if(typeof k==="string"&&k.length>=3&&yesOnly.includes(k.toLowerCase()))h++;});if(h>bs){bs=h;best=f;}});
+  const b={amount:+v('amount'),timeOfDay:+v('tod'),newBeneficiary:+v('nb')};
+  const t0=best&&(best.templates||[])[0];const txt=typeof t0==="string"?t0:(t0&&t0.text)||"Did someone ask for your UPI PIN, OTP, or QR scan for this Rs {amount} payment?";
+  return {familyId:best&&(best.familyId||""),familyName:best&&(best.name||""),narrowed:[fillLocal(txt,{amount:b.amount,timeOfDay:b.timeOfDay,newBeneficiary:b.newBeneficiary})],trendPackVersion:TP&&TP.version||"?"};
+}
+function localDecide(){
+  const th=(TP&&TP.thresholds)||{blockAbove:0.85,warnAbove:0.6};
+  let g=0,n=0;
+  stageMeta.forEach(m=>{if(m.yes==null)return;const risky=m.riskyYes?m.yes:!m.yes;if(risky)g+=m.weight;});
+  nA.forEach(a=>{const low=a.toLowerCase();if(saidYes(a)&&(low.includes("pin")||low.includes("otp")))n+=0.5;if(saidYes(a)&&(low.includes("website")||low.includes("unknown")))n+=0.4;});
+  g=Math.min(1,g);n=Math.min(1,n);
+  const conf=Math.round(Math.min(1,risk*0.4+g*0.2+n*0.3+0.1)*100)/100;
+  const last=nA[nA.length-1]||"";
+  const f=(TP&&TP.families||[]).find(x=>x.familyId===(fam&&fam.familyId));
+  const kws=(f&&f.keywords)||[];
+  const hit=saidYes(last)&&kws.some(k=>typeof k==="string"&&last.toLowerCase().includes(k.toLowerCase().split(" ")[0])&&k.length>=4);
+  if(hit)return {decision:"BLOCK",confidence:conf,trendPackVersion:TP&&TP.version||"?",reason:"Fraud detected — "+((f&&f.name)||"")};
+  if(conf>(th.blockAbove||0.85))return {decision:"BLOCK",confidence:conf,trendPackVersion:TP&&TP.version||"?",reason:"High fraud likelihood — STOP"};
+  if(conf>(th.warnAbove||0.6))return {decision:"WARN",confidence:conf,trendPackVersion:TP&&TP.version||"?",reason:"Looks odd. Verify payee before Pay."};
+  return {decision:"ALLOW",confidence:conf,trendPackVersion:TP&&TP.version||"?",reason:"No strong scam signs."};
+}
+function lrLocal(b){
+  if(!LRW||!LRW.coef)return null;
+  const x=[b.amount,b.newBeneficiary,b.timeOfDay,b.deviceChange,b.locationChange,b.pastAvgAmount,b.pastFrequency];
+  let z=+LRW.intercept||0;LRW.coef.forEach((c,i)=>z+=c*(x[i]||0));
+  return Math.round((1/(1+Math.exp(-z)))*100)/100;
+}
+function short(m){if(m.length>220){try{const j=m.indexOf("{");if(j>0)return m.slice(0,j)+shortJson(m.slice(j));}catch(e){}return m.slice(0,220)+"…";}return m;}
+function shortJson(j){try{const o=JSON.parse(j.slice(j.indexOf("{")));if(o.risk!=null&&o.decision)return "{risk "+o.risk+" "+o.decision+" pack "+(o.trendPackVersion||"")+"}";if(o.decision)return "{"+o.decision+" conf "+(o.confidence||"?")+"}";if(o.familyId)return "{match "+(o.familyName||o.familyId)+"}";return "{…}";}catch(e){return "{…}";}}
+function L(m){const ul=document.getElementById('logList');if(!ul)return;if(ul.children.length===1&&ul.textContent.includes("Trace ready"))ul.innerHTML="";const li=document.createElement('li');let cls="";if(m.startsWith("App→PSP")||m.startsWith("App-local"))cls="b-app";else if(m.startsWith("PSP→App")||m.startsWith("PSP SLM"))cls="b-psp";else if(m.includes("NPCI")||m.includes("outcome"))cls="b-npci";if(m.toLowerCase().includes("fail")||m.toLowerCase().includes("down"))cls="b-err";li.className=cls;const t=new Date().toLocaleTimeString();li.innerHTML="";const s=document.createElement('span');s.className="tm";s.textContent=t;li.appendChild(s);const tx=document.createElement('span');tx.textContent=short(m);li.appendChild(tx);li.title=m;ul.prepend(li);while(ul.children.length>30)ul.lastChild.remove();}
+function P(m){const ul=document.getElementById('plainList');if(!ul)return;if(ul.children.length===1&&ul.textContent.includes("PSP background notes"))ul.innerHTML="";const li=document.createElement('li');li.textContent=m;ul.prepend(li);while(ul.children.length>10)ul.lastChild.remove();}
+function AP(m){const ul=document.getElementById('appPlain');if(!ul)return;if(ul.children.length===1&&ul.textContent.includes("Tap Proceed"))ul.innerHTML="";const li=document.createElement('li');li.className="app";li.textContent="• "+m;ul.prepend(li);while(ul.children.length>20)ul.lastChild.remove();}
+async function npci(){
+  try{
+    const c=await (await fetch(NPCI+"/packs/current")).json();
+    const fams=(c.pack&&c.pack.families||[]);
+    const nl=document.getElementById('npciList');nl.innerHTML="";
+    const li1=document.createElement('li');li1.textContent="Pack "+c.version+" • "+fams.length+" families";nl.appendChild(li1);
+    fams.forEach(f=>{const li=document.createElement('li');li.className="b-npci";li.textContent="• "+(f.familyId||f.name);nl.appendChild(li);});
+    const o=await (await fetch(NPCI+"/reports/list")).json();
+    const li2=document.createElement('li');li2.className="b-psp";li2.textContent="Inbox: "+o.count+" reports (updated "+new Date().toLocaleTimeString()+")";nl.appendChild(li2);
+    const pl=document.getElementById('npciPlainList');pl.innerHTML="";
+    const p1=document.createElement('li');p1.textContent="NPCI serves pack "+c.version+". PSP pulls it in background.";pl.appendChild(p1);
+    const p2=document.createElement('li');p2.textContent="Inbox has "+o.count+" fraud updates.";pl.appendChild(p2);
+    (o.rows||[]).slice(-3).reverse().forEach(x=>{const li=document.createElement('li');li.textContent="• "+(x.decision||"?")+" "+(x.familyId||"")+" risk "+(x.risk||"?");pl.appendChild(li);});
+    const n=document.getElementById('npci');n.style.border="2px solid #3dd6c6";setTimeout(()=>n.style.border="",1500);
+  }catch(e){document.getElementById('npciList').innerHTML="<li>NPCI :8082 down. Start central-switch.</li>";}
+}
+async function publishFamily(){
+  const name=v('nfName').trim();
+  if(!name){document.getElementById('npciList').innerHTML="<li>Type a family name.</li>";return;}
+  const fid=name.toLowerCase().replace(/[^a-z0-9]+/g,"_").replace(/^_|_$/g,"");
+  const keywords=v('nfKw').split(",").map(s=>s.trim()).filter(Boolean);
+  const q=v('nfQ').trim()||"Did this "+name+" involve Rs {amount}?";
+  try{
+    const r=await (await fetch(NPCI+"/packs/publish",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({familyId:fid,name:name,keywords:keywords,templates:[q],reasonEn:"Matches "+name+"."})})).json();
+    document.getElementById('npciList').innerHTML="<li>Published "+name+" as pack "+r.version+" • "+r.families+" families</li>";
+    document.getElementById('npciPlainList').innerHTML="<li>Now Pull latest fraudPack on PSP, then Pull latest fraudPack on App.</li>";
+  }catch(e){document.getElementById('npciList').innerHTML="<li>Publish failed. Restart NPCI :8082.</li>";}
+}
+async function pay(){
+  const body={amount:+v('amount'),newBeneficiary:+v('nb'),timeOfDay:+v('tod'),deviceChange:+v('dc'),locationChange:+v('lc'),pastAvgAmount:+v('avg'),pastFrequency:+v('fr')};
+  document.getElementById('qq').textContent="";document.getElementById('ynRow').style.display="none";
+  const r=localEvaluate(body);
+  risk=r.risk;packV=r.trendPackVersion;
+  const about=(r.factors||[]).map(f=>f.label).join(", ");
+  AP("You tapped Proceed for Rs "+body.amount+". App checked your habit alone. Risk "+r.risk+". "+(r.decision==="ALLOW"?"Looks normal, so no questions.":"Looks odd, so "+r.stage1.length+" question"+(r.stage1.length===1?"":"s")+" about "+about+"."));
+  if(r.decision==="ALLOW"){R("ALLOW",{risk:r.risk,trendPackVersion:packV,reason:"Looks like your normal habit."});AP("Payment allowed. No extra questions.");document.getElementById('qq').textContent="";saveLast("ALLOW",{confidence:0,trendPackVersion:packV});return;}
+  stage1=r.stage1;stageMeta=r.factors||[];si=0;gA=[];nA=[];Q();return;
+}
+function Q(){
+  if(si<stage1.length){document.getElementById('qq').textContent=stage1[si];document.getElementById('ynRow').style.display="flex";return;}
+  match();
+}
+function tapLine(yes){return "You tapped "+(yes?"Yes":"No")+".";}
+function txt(yes){const q=(si>=stage1.length&&followQ)?followQ:document.getElementById('qq').textContent.replace(/^Follow-up — /,"");return (yes?"Yes. ":"No. ")+q;}
+async function a(yes){
+  const cur=document.getElementById('qq').textContent.trim();
+  if(!cur){return;}
+  const t=txt(yes);
+  const qq=document.getElementById('qq').textContent;
+  const ans=yes?"Yes":"No";
+  if(si<stage1.length){AP("Q"+(si+1)+": "+qq+" → You answered: "+ans);}
+  else{AP("Follow-up: "+qq+" → You answered: "+ans);}
+  if(si<stage1.length){if(stageMeta[si])stageMeta[si].yes=yes;gA.push(t);si++;if(si<stage1.length){Q();return;}match();return;}
+  nA.push(t);decide();
+}
+async function match(){
+  const r=localMatch();fam={familyId:r.familyId,familyName:r.familyName};
+  followQ=r.narrowed[0]||"Did someone ask for your UPI PIN, OTP, or QR scan for this payment?";
+  if(!(TP&&TP.families&&TP.families.length)){AP("No fraudPack on this App yet. Pull fraudPack from PSP. Extra generic question next.");}
+  else if(r.familyName){AP("Your Yes answers match "+r.familyName+". Extra pack question next.");}
+  else{AP("No family matched (all No). Extra generic question next.");}
+  document.getElementById('qq').textContent="Follow-up — "+followQ;document.getElementById('ynRow').style.display="flex";return;
+}
+async function decide(){
+  const r=localDecide();
+  R(r.decision,{risk,confidence:r.confidence,trendPackVersion:r.trendPackVersion,reason:r.reason});saveLast(r.decision,r);
+  AP((r.decision==="ALLOW"?"Payment allowed. ":r.decision==="WARN"?"Check the payee before you pay. ":r.decision==="BLOCK"?"Payment blocked. ":"")+r.reason);
+  document.getElementById('ynRow').style.display="none";document.getElementById('qq').textContent="";
+  return;
+}
+function R(d,r){
+  const e=document.getElementById('res');e.style.display="block";
+  const title=d==="ALLOW"||d==="ALLOWED"?"Payment allowed":d==="WARN"?"Check this payee":d==="BLOCK"?"Payment blocked":d;
+  e.innerHTML="<b>"+title+"</b><br><small>"+(r.reason||"")+"</small>";
+}
+function rememberPay(dec){
+  pays.unshift({amount:+v('amount'),newBeneficiary:+v('nb'),timeOfDay:+v('tod'),decision:dec});
+  if(pays.length>20)pays.pop();
+  try{localStorage.setItem("pk_pays",JSON.stringify(pays));}catch(e){}
+}
+function saveLast(dec,r){lastDec=dec;lastRes=r;lastRisk=risk;lastFam=fam?{...fam}:null;rememberPay(dec);}
+async function manualSend(){
+  if(!lastDec){AP("No result yet to report. Do a Pay first.");return;}
+  const dec=lastDec;const rr=lastRes;lastDec=null;lastRes=null;
+  AP("Reporting "+dec+" to PSP… (button locked to stop double send)");
+  const keepFam=fam;const keepRisk=risk;
+  if(lastFam)fam=lastFam;risk=lastRisk;
+  await pushOutcome(dec,rr);
+  fam=keepFam;risk=keepRisk;
+}
+async function pushOutcome(dec,r){
+  const body={pspId:"psp-demo-01",familyId:(fam&&fam.familyId)||"",risk,confidence:r.confidence||0,decision:dec,trendPackVersion:r.trendPackVersion||packV};
+  AP("You pressed Report. App sent fraud update to PSP ("+dec+"). PSP stores it. Nothing goes to NPCI yet.");
+  P("Fraud update stored at PSP: "+dec+". Press Push stored fraud to NPCI.");
+  try{const f=await (await fetch(PSP+"/psp/outcome",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)})).json();
+  showRep("Stored at PSP ("+(f.queueCount||1)+" waiting). Press Push stored fraud to NPCI.");
+  L("PSP stored "+dec+" ("+(f.queueCount||1)+" waiting manual push)");} 
+  catch(e){showRep("Saved to send later (Switch down).");L("Background send postponed (Switch down).");}
+}
+async function forwardQueue(){
+  L("PSP operator pressed Push → NPCI (manual)…");
+  try{
+    const f=await (await fetch(PSP+"/psp/forward",{method:"POST"})).json();
+    showRep("Pushed "+(f.forwarded||0)+" to NPCI. Stored left: "+(f.queueCount||0)+". Press Show ecosystem fraudTrendReport to view.");
+    P("Manual push done: "+(f.forwarded||0)+" sent to NPCI.");
+    L("PSP→NPCI pushed "+(f.forwarded||0)+" (manual). Stored left "+(f.queueCount||0));
+  }catch(e){L("Forward failed: "+e);}
+}
+async function sync(){
+  L("PSP→NPCI GET /packs/delta (background, never in Pay)…");
+  const r=await (await fetch(PSP+"/psp/sync",{method:"POST"})).json();
+  L("NPCI→PSP "+JSON.stringify(r));
+}
+async function pack(){
+  const r=await (await fetch(PSP+"/psp/pack")).json();
+  L("PSP pack "+JSON.stringify(r));
+}
+function v(id){return document.getElementById(id).value;}
+function clearAppLog(){document.getElementById('appPlain').innerHTML="<li>Diary cleared. New notes appear here.</li>";}
+function showRep(t){const e=document.getElementById('rep');e.style.display="block";e.textContent=t;}
+function clearPspLogs(){document.getElementById('logList').innerHTML="";document.getElementById('plainList').innerHTML="";document.getElementById('rep').style.display="none";document.getElementById('rep').textContent="";}
+</script>
+</body>
+</html>

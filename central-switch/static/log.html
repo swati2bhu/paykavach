@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Central Switch — Packs + Inbox (V1 Step 4)</title>
+<style>
+body{font-family:Segoe UI,Arial;margin:0;background:#f2f5fa;color:#1a2b3c;line-height:1.65}
+.w{max-width:860px;margin:20px auto;background:#fff;border-radius:16px;padding:24px;box-shadow:0 6px 24px rgba(0,0,0,.08)}
+.brand{color:#0aa89c;font-weight:700;letter-spacing:.08em;font-size:12px;text-align:center}
+h1{text-align:center;margin:6px 0}h1+p{text-align:center;color:#66788f;font-size:13px}
+.panel{background:#f6f9fc;border-radius:12px;padding:14px;margin-top:12px}
+label{font-size:12px;color:#66788f}input,textarea{width:100%;padding:9px;border:1px solid #dde6f0;border-radius:8px;font-size:14px;margin:4px 0 8px}
+.btn{border:0;border-radius:8px;padding:10px 14px;font-weight:700;cursor:pointer;margin:6px 6px 0 0}
+.btn-p{background:#0b1220;color:#3dd6c6}.btn-g{background:#dde6f0;color:#1a2b3c}
+table{width:100%;border-collapse:collapse;font-size:13px;margin-top:8px}th,td{border:1px solid #dde6f0;padding:7px;vertical-align:top}th{background:#0b1220;color:#3dd6c6}
+.mut{color:#66788f;font-size:12px}
+code{background:#eef3f8;padding:2px 6px;border-radius:6px;font-size:12px}
+</style>
+</head>
+<body>
+<div class="w">
+<div class="brand">CENTRAL SWITCH • NPCI SIDE</div>
+<h1>TrendPack publisher + PSP inbox</h1>
+<p>Demo without backend (localStorage). Real APIs later: <code>GET /packs/delta?since=v1</code> + <code>POST /reports/outcome</code> + <code>POST /trends/propose</code>. PSP pulls, never blocked.</p>
+
+<div class="panel">
+<b>1) Current pack (from <code>packs/pack-v1.json</code>)</b>
+<div class="mut" id="ver">loading…</div>
+<table id="tbl"><thead><tr><th>Family</th><th>Keywords</th><th>Templates</th></tr></thead><tbody></tbody></table>
+<div class="mut">PSP update call (later, background — never in Pay): <code>GET /packs/delta?since=v1 → {newFamilies:[...], version:v2}</code>. PSP saves locally, shows badge “pack v2”.</div>
+</div>
+
+<div class="panel">
+<b>2b) NPCI LLM drafts trendPack templates (big model, office-side, before publish)</b><br>
+<label>Scam name</label><input id="gname" placeholder="QR Swap Scam">
+<label>Story (1 line)</label><input id="gstory" placeholder="Shop QR replaced, victim scans wrong QR">
+<label>Keywords</label><input id="gkw" placeholder="qr swap, shop qr, wrong payee">
+<button class="btn btn-p" onclick="gen()">Generate 3 drafts via NPCI LLM</button>
+<div class="mut" id="genOut">Needs ollama serve + Switch :8082 running. Drafts appear here for review, then copy into Publish above.</div>
+</div>
+
+<div class="panel">
+<b>2) Publish update (you = NPCI)</b><br>
+<label>New family id (e.g. qr_swap)</label><input id="fid" placeholder="qr_swap">
+<label>Name</label><input id="fname" placeholder="QR Swap Scam">
+<label>Keywords (comma)</label><input id="fkw" placeholder="qr swap, shop qr, wrong payee">
+<label>Template with {amount} slot</label><input id="ft" placeholder="Did you scan this QR for Rs {amount} at shop?">
+<button class="btn btn-p" onclick="publish()">Publish as v2 (download)</button>
+<button class="btn btn-g" onclick="resetPack()">Reset demo</button>
+<div class="mut" id="pubMsg"></div>
+<div class="mut">Click Publish → downloads <code>trendPack-v2.json</code>. Put it in <code>V1/packs/</code>. PSP <code>pay.html</code> badge will read v2 after Step 5 wire-up. No PSP code change per scam — only data file.</div>
+</div>
+
+<div class="panel">
+<b>3) PSP → Switch: report outcome / propose trend (Switch call by PSP, async after Pay)</b><br>
+<label>PSP id</label><input id="psp" value="psp-demo-01">
+<label>What happened? (family guess + decision)</label><input id="rep" placeholder="qr_swap BLOCK Rs 5000 stranger night">
+<button class="btn btn-p" onclick="report()">Send report (async, after Pay)</button>
+<table id="inbox"><thead><tr><th>Time</th><th>PSP</th><th>Report</th></tr></thead><tbody></tbody></table>
+<div class="mut">Real API later: <code>POST /reports/outcome {pspId, familyId, scores, decision, packVersion}</code> + <code>POST /trends/propose {story, keywords}</code> → Switch reviews → next pack. PSP never waits for reply in Pay path.</div>
+</div>
+</div>
+
+<script>
+let pack=null;
+async function load(){
+  try{const r=await fetch('../../trendPacks/trendPack-v1.json');pack=await r.json();}
+  catch(e){pack={packVersion:"v1 (embedded fallback)",families:[]};}
+  document.getElementById('ver').textContent="version "+pack.packVersion+" • "+(pack.families||[]).length+" families • thresholds "+JSON.stringify(pack.thresholds||{});
+  const tb=document.querySelector('#tbl tbody');tb.innerHTML='';
+  (pack.families||[]).forEach(f=>{
+    const tr=document.createElement('tr');
+    tr.innerHTML='<td><b>'+f.familyId+'</b><br>'+f.name+'</td><td>'+(f.keywords||[]).join(', ')+'</td><td>'+(f.templates||[]).map(t=>t.text).join('<br>')+'</td>';
+    tb.appendChild(tr);
+  });
+  renderInbox();
+}
+function publish(){
+  const fid=document.getElementById('fid').value.trim(),fn=document.getElementById('fname').value.trim(),
+        kw=document.getElementById('fkw').value.split(',').map(s=>s.trim()).filter(Boolean),
+        tt=document.getElementById('ft').value.trim();
+  if(!fid||!fn||!kw.length||!tt){document.getElementById('pubMsg').textContent='Fill all 4 boxes.';return;}
+  const v2=JSON.parse(JSON.stringify(pack));v2.packVersion="v2";v2.publishedAt=new Date().toISOString().slice(0,10);
+  v2.families.push({familyId:fid,name:fn,keywords:kw,intents:["check_new"],templates:[{templateId:"t_new",intent:"check_new",text:tt}],reasonText:{en:"Matches "+fn+".",hi:fn}});
+  const blob=new Blob([JSON.stringify(v2,null,2)],{type:'application/json'});
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='trendPack-v2.json';a.click();
+  document.getElementById('pubMsg').textContent='Downloaded trendPack-v2.json with '+(v2.families.length)+' families. Drop into V1/packs/ → PSP picks it next sync. No PSP code change.';
+}
+function resetPack(){localStorage.removeItem('v1_inbox');renderInbox();}
+async function gen(){
+  const body={name:document.getElementById('gname').value.trim(),story:document.getElementById('gstory').value.trim(),keywords:document.getElementById('gkw').value.trim(),count:3};
+  if(!body.name){document.getElementById('genOut').textContent='Enter scam name.';return;}
+  document.getElementById('genOut').textContent='Asking NPCI LLM (phi3, up to 90s)…';
+  try{
+    const r=await (await fetch('http://127.0.0.1:8082/packs/generate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})).json();
+    document.getElementById('genOut').textContent='Drafts ['+(r.model||'?')+']: '+(r.drafts||[]).join(' | ')+(r.error?(' ERROR '+r.error):'');
+  }catch(e){document.getElementById('genOut').textContent='Switch :8082 down. Start central-switch/app.py.';}
+}
+function report(){
+  const p=document.getElementById('psp').value.trim(),r=document.getElementById('rep').value.trim();
+  if(!r)return;
+  const box=JSON.parse(localStorage.getItem('v1_inbox')||'[]');
+  box.push({t:new Date().toLocaleString(),p,r});
+  localStorage.setItem('v1_inbox',JSON.stringify(box));document.getElementById('rep').value='';renderInbox();
+}
+function renderInbox(){
+  const box=JSON.parse(localStorage.getItem('v1_inbox')||'[]');
+  const tb=document.querySelector('#inbox tbody');tb.innerHTML='';
+  box.slice().reverse().forEach(x=>{const tr=document.createElement('tr');tr.innerHTML='<td>'+x.t+'</td><td>'+x.p+'</td><td>'+x.r+'</td>';tb.appendChild(tr);});
+}
+load();
+</script>
+</body>
+</html>

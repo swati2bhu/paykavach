@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PSP App — Local Pay (V1 Step 3)</title>
+<style>
+:root{--bg:#0b1220;--card:#121a2b;--accent:#3dd6c6;--danger:#ff6b6b;--ok:#3ecf8e;--warn:#ffb84d;--text:#f4f7fb;--muted:#9aa7bd}
+*{box-sizing:border-box}body{margin:0;min-height:100vh;font-family:Segoe UI,system-ui,sans-serif;background:#1a2234;color:var(--text);display:flex;justify-content:center;padding:16px}
+.phone{width:100%;max-width:390px;min-height:720px;background:var(--bg);border-radius:28px;padding:22px 18px 28px;display:flex;flex-direction:column}
+.brand{text-align:center;letter-spacing:.08em;font-size:13px;color:var(--accent);font-weight:700}
+h1{font-size:22px;margin:8px 0 4px;text-align:center}.sub{text-align:center;color:var(--muted);font-size:12px;margin-bottom:10px}
+.screen{display:none;flex:1;flex-direction:column}.screen.active{display:flex}
+label{display:block;font-size:13px;color:var(--muted);margin:8px 0 5px}
+input,select{width:100%;padding:11px;border:0;border-radius:12px;background:var(--card);color:var(--text);font-size:15px}
+.grid2{display:flex;gap:10px}.grid2>div{flex:1}
+.btn{width:100%;border:0;border-radius:12px;padding:14px;font-size:16px;font-weight:700;cursor:pointer;margin-top:10px}
+.btn-p{background:var(--accent);color:#06221f}.btn-y{background:var(--ok);color:#062016}.btn-n{background:var(--danger);color:#2b0b0b}
+.row{display:flex;gap:10px;margin-top:auto}.row .btn{flex:1}
+.chip{align-self:flex-start;background:var(--card);color:var(--accent);font-size:11px;padding:4px 10px;border-radius:999px;margin-bottom:8px}
+.q{font-size:19px;line-height:1.35;margin:10px 0 20px}.status{font-size:12px;color:var(--muted);min-height:16px;margin-top:8px}
+.result{background:var(--card);border-radius:16px;padding:16px;margin-top:10px;font-size:14px;line-height:1.6}
+.result.ok{border:1px solid var(--ok)}.result.warn{border:1px solid var(--warn)}.result.stop{border:1px solid var(--danger)}
+.badge{font-size:11px;color:var(--muted);text-align:center;margin-top:8px}
+</style>
+</head>
+<body>
+<div class="phone">
+<div class="brand">PSP APP • LOCAL ONLY • TRENDPACK v1</div>
+<section id="pay" class="screen active">
+<h1>Send money</h1><p class="sub">V1 Step 3: scores + asks locally. No Switch call. Pack embedded.</p>
+<label>Amount (₹)</label><input id="amount" type="number" value="5000">
+<div class="grid2"><div><label>New payee?</label><select id="nb"><option value="1" selected>Yes</option><option value="0">No</option></select></div>
+<div><label>Time</label><select id="tod"><option value="0">0 Day</option><option value="2" selected>2 Night</option><option value="3">3 Late</option></select></div></div>
+<div class="grid2"><div><label>New device?</label><select id="dc"><option value="1" selected>Yes</option><option value="0">No</option></select></div>
+<div><label>New location?</label><select id="lc"><option value="1" selected>Yes</option><option value="0">No</option></select></div></div>
+<div class="grid2"><div><label>Past avg</label><input id="avg" type="number" value="800"></div>
+<div><label>Txns/mo</label><input id="fr" type="number" value="5"></div></div>
+<div class="status" id="payS"></div>
+<button class="btn btn-p" onclick="go()">Proceed to pay</button>
+<div class="badge" id="packBadge">trendPack v1 • 4 families • local</div>
+</section>
+<section id="ask" class="screen">
+<div class="chip" id="chip">Safety check</div>
+<p class="q" id="qq"></p>
+<div class="status" id="askS"></div>
+<div class="row"><button class="btn btn-n" onclick="ans(false)">No</button><button class="btn btn-y" onclick="ans(true)">Yes</button></div>
+</section>
+<section id="done" class="screen">
+<h1 id="dt">Result</h1><div class="result" id="db"></div>
+<button class="btn btn-p" onclick="reset()" style="margin-top:auto">New payment</button>
+</section>
+</div>
+<script>
+// Embedded trendPack v1 (later fetched from Switch delta API — same shape as trendPacks/trendPack-v1.json)
+const PACK={version:"v1",thresholds:{ask:0.6,block:0.85,warn:0.6},families:[
+{id:"bank_impersonation",name:"Bank Impersonation Scam",kw:["bank official","urgent","confidential","personal details","pressure","verify","bank"],t:["Did someone pressure you to pay Rs {amount} {timeWord} for verification?","Did they ask you to keep this Rs {amount} payment secret?","Did someone claiming bank support call you just now?"]},
+{id:"upi_collect",name:"UPI Collect QR Scam",kw:["upi pin","collect","qr","customer care","support","upi"],t:["Did someone ask your UPI PIN or send collect request of Rs {amount}?","Did you scan a QR given by stranger for Rs {amount}?"]},
+{id:"courier_customs",name:"Courier Customs Scam",kw:["parcel","courier","customs","fine","tracking","delivery"],t:["Did someone mention a parcel or customs fine of Rs {amount}?","Did they ask a fine to release the parcel?"]},
+{id:"kyc_expiry",name:"KYC Expiry Scam",kw:["kyc","update","verification","link","apk","expiry"],t:["Did someone say KYC expired and ask urgent update?","Did they send a link or APK for verification?"]}]};
+let stage1=[],stageMeta=[],si=0,gAns=[],fam=null,nAns=[],risk=0;
+const FACTOR_LINES={
+amount:["This amount is much higher than you usually pay. Did someone push you to send it?","Are you sending this much because someone told you to do it now?","Is this amount bigger than your normal payments because someone is rushing you?"],
+new_payee:["Are you paying someone you have not paid before?","This looks like a new beneficiary. Is that right?","Is this the first time you are paying this person?"],
+night:["Is someone asking you to pay at this late hour?","Did someone tell you this payment cannot wait until daytime?","Are you paying now because someone is rushing you tonight?"],
+device:["Are you paying from a phone you do not usually use?","Did you switch to a new device for this payment?","Is this payment being made from a new phone?"],
+location:["Are you paying from a place you do not usually use?","Is this payment happening away from your normal location?","Have you changed location for this payment?"],
+unusual:["This payment looks unusual for you. Did someone ask you to make it?","Something about this payment does not match your habit. Is someone pushing you to pay?","Does this payment feel out of the ordinary because someone told you to send it?"]
+};
+const FACTOR_META={amount:["About this amount",0.4],new_payee:["New payee",0.3],night:["Time of this payment",0.2],device:["New device",0.25],location:["New place",0.25],unusual:["Unusual payment",0.4]};
+function factorQuestions(b){
+  const salt=(Date.now()^((Math.random()*1e9)|0))>>>0;
+  const avg=Math.max(+b.pastAvg||1,1);
+  const ids=[];
+  if(+b.amount>3*avg)ids.push("amount");
+  if(+b.newBeneficiary===1)ids.push("new_payee");
+  if(+b.timeOfDay>=2)ids.push("night");
+  if(+b.deviceChange===1)ids.push("device");
+  if(+b.locationChange===1)ids.push("location");
+  if(!ids.length)ids.push("unusual");
+  return ids.map((id,slot)=>{
+    const lines=FACTOR_LINES[id];
+    const meta=FACTOR_META[id];
+    return {factor:id,label:meta[0],text:lines[(salt+slot*3)%lines.length],riskyYes:true,weight:meta[1],yes:null};
+  });
+}
+const $=id=>document.getElementById(id);
+function show(id){document.querySelectorAll(".screen").forEach(s=>s.classList.remove("active"));$(id).classList.add("active");}
+function timeWord(){const v=$("tod").value;return v==="3"?"late night":v==="2"?"tonight":"today";}
+function localRisk(f){
+  // Personal weights locally (same 7 inputs as MVP model, simplified transparent rule for V1 demo)
+  let r=0.1;
+  if(f.amount>3*f.pastAvg)r+=0.45;else if(f.amount>1.5*f.pastAvg)r+=0.2;
+  r+=0.15*f.newBeneficiary+0.08*f.deviceChange+0.08*f.locationChange;
+  if(f.timeOfDay>=2)r+=0.1;
+  return Math.min(1,Math.round(r*100)/100);
+}
+function fill(t,f){return t.replace("{amount}",f.amount).replace("{timeWord}",timeWord()).replace("{payeeType}",f.newBeneficiary?"stranger":"known person");}
+function go(){
+  const f={amount:+$("amount").value,newBeneficiary:+$("nb").value,timeOfDay:+$("tod").value,deviceChange:+$("dc").value,locationChange:+$("lc").value,pastAvg:+$("avg").value,pastFreq:+$("fr").value};
+  risk=localRisk(f);window._f=f;
+  $("payS").textContent="Local score "+risk.toFixed(2)+" (no network)…";
+  setTimeout(()=>{
+    if(risk<=PACK.thresholds.ask){finish("Payment allowed",{risk,family:"—",conf:"—",dec:"ALLOW",why:"Low personal risk, no questions."},true);return;}
+    stageMeta=factorQuestions(f);stage1=stageMeta.map(q=>q.text);
+    si=0;gAns=[];nAns=[];fam=null;showQ();show("ask");
+  },400);
+}
+function showQ(){
+  if(si<stage1.length){$("chip").textContent=(stageMeta[si]?stageMeta[si].label:"Safety check")+" • risk "+risk.toFixed(2);$("qq").textContent=stage1[si];}
+  else{$("chip").textContent=(fam?fam.name:"Follow-up")+" • personal";$("qq").textContent=window._nq;}
+  $("askS").textContent="";
+}
+function ans(yes){
+  const q=$("qq").textContent;const txt=(yes?"Yes. ":"No. ")+q;
+  if(si<stage1.length){if(stageMeta[si])stageMeta[si].yes=yes;gAns.push(txt);si++;if(si<stage1.length){showQ();return;}match();return;}
+  nAns.push(txt);decide();
+}
+async function match(){
+  const all=gAns.join(" ").toLowerCase();let best=null,bs=-1;
+  PACK.families.forEach(f=>{let h=0;f.kw.forEach(k=>{if(all.includes(k))h++;});if(h>bs){bs=h;best=f;}});
+  fam=best;
+  const f=window._f;
+  window._nq=fill(fam.t[0],f);
+  showQ();
+  // SLM at App side (optional): personalize from trendPack if PSP Switch reachable; else keep template. Offline-safe.
+  try{
+    const ctl=new AbortController();const to=setTimeout(()=>ctl.abort(),2000);
+    const rw=await (await fetch("http://127.0.0.1:8081/psp/rewrite",{method:"POST",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({familyId:fam.id||"",familyName:fam.name||"",template:window._nq,amount:f.amount,timeWord:timeWord(),payeeType:f.newBeneficiary?"stranger":"known person"}),signal:ctl.signal})).json();
+    clearTimeout(to);
+    if(rw.question){window._nq=rw.question;$("qq").textContent=rw.question;$("askS").textContent="personalized by PSP SLM";}
+  }catch(e){/* offline: keep template */}
+}
+function conf(){
+  let g=0;stageMeta.forEach(m=>{if(m.yes==null)return;const risky=m.riskyYes?m.yes:!m.yes;if(risky)g+=m.weight;});
+  let n=0;nAns.forEach(a=>{a=a.toLowerCase();if(a.includes("pin")||a.includes("otp"))n+=0.5;if(a.includes("website")||a.includes("unknown"))n+=0.4;});
+  g=Math.min(1,g);n=Math.min(1,n);
+  return Math.min(1,Math.round((risk*0.4+g*0.2+n*0.3+0.1)*100)/100);
+}
+function decide(){
+  const c=conf();
+  // trend-hit: narrowed Yes + family keyword in answer
+  const last=(nAns[nAns.length-1]||"").toLowerCase();
+  const hit=fam&&fam.kw.some(k=>last.includes(k.split(" ")[0]));
+  if(hit){finish("Payment stopped",{risk,family:fam.name,conf:c,dec:"BLOCK",why:"Fraud detected — "+fam.name},false);return;}
+  if(c>PACK.thresholds.block&&nAns.length>=1){finish("Payment stopped",{risk,family:fam.name,conf:c,dec:"BLOCK",why:"High fraud likelihood — STOP"},false);return;}
+  if(c>PACK.thresholds.warn){finish("Be careful",{risk,family:fam.name,conf:c,dec:"WARN",why:"Looks odd. Verify payee before Pay."},false);return;}
+  finish("Check complete",{risk,family:fam.name,conf:c,dec:"ALLOW",why:"No strong scam signs."},true);
+}
+function finish(t,r,ok){
+  $("dt").textContent=t;const b=$("db");
+  b.className="result "+(ok?"ok":r.dec==="WARN"?"warn":"stop");
+  b.innerHTML="ML risk <b>"+r.risk+"</b> ("+Math.round(r.risk*100)+"%)<br>Family <b>"+r.family+"</b><br>Confidence <b>"+r.conf+"</b><br>Decision <b>"+r.dec+"</b><br><br>"+r.why+"<br><span style='color:var(--muted);font-size:12px'>trendPack "+PACK.version+" • local only • personal weights</span>";
+  show("done");
+}
+function reset(){si=0;gAns=[];nAns=[];$("payS").textContent="";show("pay");}
+</script>
+</body>
+</html>

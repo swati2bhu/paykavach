@@ -1,0 +1,166 @@
+{
+  "trendPackVersion": "v2",
+  "thresholds": {
+    "askQuestionsAbove": 0.6,
+    "blockAbove": 0.85,
+    "warnAbove": 0.6
+  },
+  "families": [
+    {
+      "familyId": "bank_impersonation",
+      "name": "Bank Impersonation Scam",
+      "keywords": [
+        "bank official",
+        "urgency",
+        "confidential",
+        "personal details",
+        "pressure",
+        "verify"
+      ],
+      "intents": [
+        "check_urgency",
+        "check_secrecy",
+        "check_impersonation"
+      ],
+      "templates": [
+        {
+          "templateId": "t_urgency",
+          "intent": "check_urgency",
+          "text": "Did someone pressure you to pay Rs {amount} {timeWord} for verification?"
+        },
+        {
+          "templateId": "t_secret",
+          "intent": "check_secrecy",
+          "text": "Did they ask you to keep this Rs {amount} payment to {payeeType} a secret?"
+        },
+        {
+          "templateId": "t_bank",
+          "intent": "check_impersonation",
+          "text": "Did someone claiming to be {payeeType} bank support call you just now?"
+        }
+      ],
+      "reasonText": {
+        "en": "Matches bank impersonation pattern.",
+        "hi": "Bank adhikari bankar thagi jaisa pattern."
+      }
+    },
+    {
+      "familyId": "upi_collect",
+      "name": "UPI Collect QR Scam",
+      "keywords": [
+        "upi pin",
+        "collect request",
+        "qr code",
+        "customer care",
+        "support"
+      ],
+      "intents": [
+        "check_upi_pin",
+        "check_collect"
+      ],
+      "templates": [
+        {
+          "templateId": "t_upi",
+          "intent": "check_upi_pin",
+          "text": "Did someone ask your UPI PIN or send a collect request of Rs {amount}?"
+        },
+        {
+          "templateId": "t_qr",
+          "intent": "check_collect",
+          "text": "Did you scan a QR given by {payeeType} for this Rs {amount} payment?"
+        }
+      ],
+      "reasonText": {
+        "en": "Matches UPI collect/QR pattern.",
+        "hi": "UPI collect/QR thagi jaisa pattern."
+      }
+    },
+    {
+      "familyId": "courier_customs",
+      "name": "Courier Customs Scam",
+      "keywords": [
+        "parcel",
+        "courier",
+        "customs",
+        "illegal item",
+        "fine",
+        "tracking"
+      ],
+      "intents": [
+        "check_parcel",
+        "check_fine"
+      ],
+      "templates": [
+        {
+          "templateId": "t_parcel",
+          "intent": "check_parcel",
+          "text": "Did someone mention a parcel or customs issue for Rs {amount}?"
+        },
+        {
+          "templateId": "t_fine",
+          "intent": "check_fine",
+          "text": "Did they ask a fine to release the parcel before you pay Rs {amount}?"
+        }
+      ],
+      "reasonText": {
+        "en": "Matches parcel customs pattern.",
+        "hi": "Parcel customs thagi jaisa pattern."
+      }
+    },
+    {
+      "familyId": "kyc_expiry",
+      "name": "KYC Expiry Scam",
+      "keywords": [
+        "kyc update",
+        "kyc expiry",
+        "verification",
+        "urgent update",
+        "apk",
+        "link"
+      ],
+      "intents": [
+        "check_kyc",
+        "check_link"
+      ],
+      "templates": [
+        {
+          "templateId": "t_kyc",
+          "intent": "check_kyc",
+          "text": "Did someone say your KYC expired and ask urgent update for Rs {amount}?"
+        },
+        {
+          "templateId": "t_link",
+          "intent": "check_link",
+          "text": "Did they send a link or APK for this {payeeType} verification?"
+        }
+      ],
+      "reasonText": {
+        "en": "Matches KYC expiry pattern.",
+        "hi": "KYC expiry thagi jaisa pattern."
+      }
+    },
+    {
+      "familyId": "job_offer_scam",
+      "name": "Job offer scam",
+      "keywords": [
+        "urgent",
+        "job offer",
+        "joining fee"
+      ],
+      "intents": [
+        "check_new"
+      ],
+      "templates": [
+        {
+          "templateId": "t_new",
+          "intent": "check_new",
+          "text": "Did someone ask a joining fee of Rs {amount} for a job?"
+        }
+      ],
+      "reasonText": {
+        "en": "Matches Job offer scam.",
+        "hi": "Job offer scam"
+      }
+    }
+  ]
+}

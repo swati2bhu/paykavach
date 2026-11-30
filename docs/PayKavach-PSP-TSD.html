@@ -1,0 +1,623 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PayKavach — Stop fraud before the customer enters UPI PIN</title>
+<style>
+:root{--ink:#0b1220;--muted:#5b6b84;--line:#d8e0ea;--teal:#0aa89c;--teal-d:#0b5c56;--bg:#f4f7fb;--card:#fff;--phone:#0b1220;--ok:#0b7a4b}
+*{box-sizing:border-box}
+body{margin:0;font-family:Segoe UI,Arial,sans-serif;color:var(--ink);background:var(--bg);line-height:1.58}
+.banner{background:#7a1212;color:#fff;text-align:center;font-size:12px;font-weight:800;letter-spacing:.08em;padding:8px 12px}
+.wrap{max-width:960px;margin:0 auto;padding:28px 22px 72px}
+.brand{color:var(--teal);font-size:12px;letter-spacing:.14em;font-weight:800}
+h1{margin:8px 0 8px;font-size:28px;line-height:1.25}
+.lede{font-size:16px;color:#243047;margin:0 0 16px}
+.sub{color:var(--muted);font-size:13px;margin:0 0 16px}
+.meta{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:20px}
+.meta span{background:#e8f7f5;color:var(--teal-d);border-radius:999px;padding:4px 10px;font-size:12px;font-weight:700}
+h2{margin:36px 0 12px;font-size:20px;border-bottom:2px solid var(--teal);padding-bottom:6px}
+h3{margin:22px 0 8px;font-size:16px}
+h4{margin:14px 0 6px;font-size:14px}
+p,li{font-size:14.5px}
+table{width:100%;border-collapse:collapse;margin:10px 0 16px;background:var(--card);font-size:13px}
+th,td{border:1px solid var(--line);padding:8px 10px;vertical-align:top;text-align:left}
+th{background:var(--ink);color:#3dd6c6}
+code,pre{font-family:Consolas,monospace}
+code{background:#eef3f8;padding:1px 5px;border-radius:4px;font-size:12px}
+pre{background:#0b1220;color:#e8eef7;padding:12px 14px;border-radius:10px;overflow:auto;font-size:12px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px 18px;margin:12px 0}
+.rule{background:#fff6e8;border-left:4px solid #e0a100;padding:12px 14px;margin:14px 0}
+.okbox{background:#eaf8f1;border-left:4px solid var(--ok);padding:12px 14px;margin:14px 0}
+.warnbox{background:#fdecec;border-left:4px solid #7a1212;padding:12px 14px;margin:14px 0}
+.toc a{color:var(--teal-d);text-decoration:none}
+.toc li{margin:4px 0}
+.vals{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.vals .card{margin:0}
+.vals h3{margin-top:0}
+.term{border-left:4px solid var(--teal);padding-left:12px;margin:12px 0}
+.term b{display:block;color:var(--teal-d)}
+.screens{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin:16px 0}
+.phone{background:var(--phone);color:#f4f7fb;border-radius:22px;padding:14px 14px 18px;min-height:400px;box-shadow:0 10px 28px rgba(11,18,32,.18)}
+.phone .bar{text-align:center;font-size:10px;letter-spacing:.1em;color:#3dd6c6;font-weight:700}
+.phone h5{margin:6px 0 10px;text-align:center;font-size:15px}
+.phone .field{background:#121a2b;border-radius:8px;padding:7px 9px;margin:0 0 7px;font-size:11px;color:#9aa7bd}
+.phone .field b{display:block;color:#f4f7fb;font-size:13px}
+.phone .btn{display:block;text-align:center;background:#3dd6c6;color:#06221f;border-radius:9px;padding:9px;font-weight:800;font-size:12px;margin-top:8px}
+.phone .btn.grey{background:#2a3a58;color:#fff}
+.phone .btn.red{background:#ff6b6b;color:#fff}
+.phone .btn.green{background:#3ecf8e;color:#06221f}
+.phone .q{background:#132032;border-radius:10px;padding:10px;font-size:12px;margin:8px 0;line-height:1.4}
+.phone .result{border-radius:10px;padding:10px;font-size:12px;margin-top:8px;font-weight:700}
+.phone .result.allow{background:#123526;color:#7dffc0}
+.phone .result.warn{background:#3a2a10;color:#ffd27a}
+.phone .cap{text-align:center;color:#9aa7bd;font-size:11px;margin-top:10px}
+.flow{margin:8px 0 0;padding-left:18px}
+.flow li{margin:6px 0}
+.note{font-size:13px;color:var(--muted)}
+.blank{border-bottom:1px solid #9aa7bd;display:inline-block;min-width:180px}
+.sign td{height:52px}
+@media (max-width:900px){.screens,.vals{grid-template-columns:1fr}}
+@media print{body{background:#fff}.wrap{max-width:none;padding:12px} .phone,.card{break-inside:avoid} h2{break-after:avoid} .banner{position:fixed;top:0;left:0;right:0} .wrap{padding-top:40px}}
+</style>
+</head>
+<body>
+<div class="banner">INTERNAL — FOR OSS COMMITTEE EVALUATION ON AiNxt · NOT FOR MARKET RELEASE UNTIL COMMITTEE APPROVAL</div>
+<div class="wrap">
+<div class="brand">NPCI GROUP · OPEN-SOURCE SOFTWARE CONTRIBUTION</div>
+<h1>PayKavach — Stop fraud before the customer enters UPI PIN</h1>
+<p class="sub">OSS contribution specification. The customer is about to send the money. PayKavach pauses that moment — before UPI PIN is entered — using a behaviour layer on the device and a shared fraudPack for the ecosystem.</p>
+<p class="lede">UPI already protects the customer with PIN, device binding, payee-name lookup, and payee-risk indicators. PayKavach complements those controls so that an unusual payment can be paused <b>before the customer enters the PIN</b>. The device compares the payment with that customer’s habit and with the official fraudPack, and can present clear safety questions. A new scam family published by NPCI can reach every integrated application without a new application-store release, and without sending the live payment to NPCI.</p>
+<div class="meta">
+  <span>Two-layer value add</span>
+  <span>Behaviour layer</span>
+  <span>Updated ecosystem (fraudPack)</span>
+  <span>AiNxt submission pack</span>
+</div>
+
+<h2 id="value">Need and business value</h2>
+<p>PayKavach — <b>Stop fraud before the customer enters UPI PIN</b> — is a two-layer value add on existing UPI controls (PIN, device binding, payee-name lookup, and payee-risk indicators). The payment is initiated by the customer. PayKavach acts in that moment, before UPI PIN is typed. The host application retains PIN, collect, and settlement. PayKavach only answers whether this payment should continue to PIN, be held, or be stopped.</p>
+<div class="vals">
+  <div class="card">
+    <h3>Layer 1 — Behaviour</h3>
+    <p>The device compares the payment with this customer’s habit: amount, frequency, new payee, time of day, new device, and new location. If the payment is unusual, the application presents safety questions before PIN and returns ALLOW, WARN, or BLOCK. Routine payments stay quiet. No call is made to the bank or to NPCI while the customer is in the payment path.</p>
+    <p><b>Value.</b> The institution can pause a payment that is unlike this customer, even when PIN would succeed and the payee number is clean.</p>
+  </div>
+  <div class="card">
+    <h3>Layer 2 — Updated ecosystem (fraudPack)</h3>
+    <p>NPCI publishes a versioned fraudPack of scam families and follow-up questions. Each bank pulls the pack; each application pulls it from the bank. A newly published family reaches every integrated application without a new application-store release and without sending the live payment to NPCI.</p>
+    <p><b>Value.</b> One official update path for the ecosystem. A new narrative at NPCI becomes a question on the phone after the bank and the application pull the pack.</p>
+  </div>
+</div>
+<table>
+<tr><th>Stakeholder</th><th>Value from the two layers</th></tr>
+<tr><td>Customer</td><td>A chance to recognise an unusual payment or a known scam narrative before PIN.</td></tr>
+<tr><td>UPI application</td><td>One SDK. Behaviour is local. New families arrive by pulling the pack, not by shipping a new build.</td></tr>
+<tr><td>Bank / PSP</td><td>Personal habit stays at the bank. The bank chooses when to pull the pack, refresh weights, and share anonymous outcomes.</td></tr>
+<tr><td>NPCI</td><td>One official fraudPack and an inbox of anonymous outcomes. No live payment payload from the device.</td></tr>
+</table>
+
+<div class="card toc">
+<b>Contents</b>
+<ol>
+  <li><a href="#solution">Solution at a high level</a></li>
+  <li><a href="#ai">Use of AI</a></li>
+  <li><a href="#terms">Terms used in this document</a></li>
+  <li><a href="#seq">Sequence diagrams</a></li>
+  <li><a href="#flow">User and operator flows (screens)</a></li>
+  <li><a href="#store">Data residency</a></li>
+  <li><a href="#modelcard">Model card — Risk-v1</a></li>
+  <li><a href="#api">API reference</a></li>
+  <li><a href="#sdk">SDK reference</a></li>
+  <li><a href="#edge">Edge-case handling</a></li>
+  <li><a href="#risk">Risk and compliance</a></li>
+  <li><a href="#accept">Acceptance checks</a></li>
+  <li><a href="#limit">Known limitations</a></li>
+  <li><a href="#sign">Approvals and sign-off</a></li>
+  <li><a href="#ip">Intellectual property and sensitive-data safeguard</a></li>
+  <li><a href="#control">Document control and AiNxt metadata</a></li>
+</ol>
+</div>
+
+<h2 id="solution">1. Solution at a high level</h2>
+<p>UPI already has PIN, device binding, payee-name lookup, and payee-risk lists. PayKavach adds two layers on top of those controls:</p>
+<ol>
+  <li><b>Behaviour layer.</b> On the device, before PIN, the payment is compared with this customer’s habit (amount, frequency, new payee, time of day, new device, new location). If the payment is unusual, the application presents safety questions and returns ALLOW, WARN, or BLOCK. No call is made to the bank or to NPCI during this step.</li>
+  <li><b>FraudPack layer (ecosystem update).</b> NPCI publishes a versioned fraudPack of scam families and follow-up questions. Each bank pulls the pack and each application pulls it from the bank. A newly published family reaches every integrated application without a new application-store release, and without sending the live payment to NPCI.</li>
+</ol>
+<table>
+<tr><th>Component</th><th>Operator</th><th>Function</th></tr>
+<tr><td>PayKavach SDK</td><td>Host UPI application on the customer device</td><td>Scores the payment locally, presents up to five Yes/No questions, returns ALLOW / WARN / BLOCK</td></tr>
+<tr><td>PSP module</td><td>Bank / payment service provider</td><td>Stores this customer’s habit, refreshes personal model weights, caches the official fraudPack, queues fraud reports</td></tr>
+<tr><td>NPCI pack service</td><td>NPCI</td><td>Publishes the official fraudPack and receives anonymous outcomes</td></tr>
+<tr><td>Risk-v1 model</td><td>Distributed as weights; scored on the device</td><td>Seven-feature logistic regression plus a 3× habit guard. Not an LLM.</td></tr>
+<tr><td>Language model (office-side)</td><td>NPCI administrator; optional PSP rewrite</td><td>Drafts fraudPack questions and may rephrase a follow-up. Never scores ALLOW / WARN / BLOCK.</td></tr>
+</table>
+<div class="rule"><b>Integration rule.</b> The UPI application must not communicate with NPCI during payment execution. Scoring and the decision run on the device from the last pulled weights and fraudPack. Network access is used only after the payment path: pull pack, pull model, and report fraud.</div>
+
+<h2 id="ai">2. Use of AI</h2>
+<p>AI in this contribution is bounded and declared. The payment decision is a small logistic-regression model on the device. A language model is used only to draft or rephrase question text. AI-assisted tools may be used to write reference code and this specification. No language model scores ALLOW, WARN, or BLOCK, and no language model runs on the device during payment.</p>
+
+<h3>2.1 Logistic regression (Risk-v1) — payment score</h3>
+<p>Seven features, sigmoid of a linear combination, plus a 3× habit guard. Weights are produced offline and personalised at the bank from ALLOW-only habit. Inference is <code>SDK.evaluate</code> / <code>SDK.decide</code> on the device, with no HTTP.</p>
+<table>
+<tr><th>API or call</th><th>AI role</th></tr>
+<tr><td>SDK.evaluate(PayFeatures)</td><td>On-device inference of Risk-v1. Returns ALLOW or CHALLENGE.</td></tr>
+<tr><td>SDK.decide()</td><td>Combines the score with Yes/No answers. Returns ALLOW, WARN, or BLOCK. Not an LLM.</td></tr>
+<tr><td>GET /model/current</td><td>Bank serves current LR weights and past average for the device to cache.</td></tr>
+<tr><td>GET /model/delta?since={version}</td><td>Bank serves a changed flag or the same weights.</td></tr>
+<tr><td>POST /psp/pattern</td><td>Bank stores recent pays. Average is ALLOW only. Input to personalisation, not a training job on production UPI logs.</td></tr>
+<tr><td>POST /psp/pattern/update</td><td>Rebuilds personal LR weights from base Risk-v1 and the stored ALLOW average.</td></tr>
+<tr><td>POST /psp/evaluate (reference only)</td><td>Server-side twin of SDK.evaluate for comparison. Production payment must not depend on it.</td></tr>
+<tr><td>POST /psp/match, POST /psp/decide (reference only)</td><td>Server-side twins of family match and decide. Not LLM inference.</td></tr>
+</table>
+
+<h3>2.2 Language model — question text only</h3>
+<p>Reference implementation: a local small model (phi3 via Ollama). Production may substitute an approved organisational model. If the model is unavailable, stored fraudPack templates are used.</p>
+<table>
+<tr><th>API</th><th>AI role</th></tr>
+<tr><td>POST /packs/generate</td><td>NPCI administrator supplies a family name and story. The LLM drafts short follow-up questions. Human review is mandatory.</td></tr>
+<tr><td>POST /packs/publish</td><td>Administrator commits reviewed text into fraudPack v(N+1). This call stores content; it does not invoke the model.</td></tr>
+<tr><td>GET /packs/current, GET /packs/delta, GET /psp/trendPack, SDK.pullPack()</td><td>Distribute the published pack (which may include LLM-drafted, human-approved text). No model call.</td></tr>
+<tr><td>POST /psp/rewrite</td><td>Optional. Bank SLM rewrites one follow-up in context (amount, time). Timeout or failure falls back to the template. Does not change the score or the decision.</td></tr>
+</table>
+
+<h3>2.3 AI-assisted engineering (code and documentation)</h3>
+<p>Reference application code, SDK stubs, and this specification may be drafted or edited with AI coding assistants. Contributors remain responsible for review, correctness, and the declarations in Section 15. Runtime payment does not call a code-generating model.</p>
+<table>
+<tr><th>Use</th><th>In the running platform</th></tr>
+<tr><td>Draft or complete Java, Python, and HTML in the reference repository</td><td>No. Assistants are a development aid only.</td></tr>
+<tr><td>Draft this specification and the model card</td><td>No. Human review and HOD / Committee sign-off remain mandatory.</td></tr>
+<tr><td>Generate production UPI switch logic or credentials</td><td>Not in scope. Forbidden by Section 15.</td></tr>
+</table>
+
+<h3>2.4 APIs that do not use AI</h3>
+<p>For completeness: <code>POST /psp/outcome</code>, <code>POST /psp/forward</code>, <code>GET /psp/queue</code>, <code>POST /reports/outcome</code>, <code>GET /reports/list</code>, and <code>POST /trends/propose</code> persist or forward anonymous rows. They do not invoke Risk-v1 or a language model.</p>
+
+<h2 id="terms">3. Terms used in this document</h2>
+<div class="term"><b>FraudPack (also called trendPack)</b>The official, versioned booklet of known scam families. Each family has a name, keywords, and one follow-up question. NPCI publishes v1, v2, v3. The PSP caches the latest version. The device uses the version it last pulled.</div>
+<div class="term"><b>Scam family</b>One social-engineering pattern (bank impersonation, UPI collect, courier / customs, KYC expiry, job-offer joining fee). Families are added by NPCI. They are not hard-coded in the UPI application.</div>
+<div class="term"><b>Behaviour layer / habit</b>This customer’s usual amount and payment frequency, built only from payments later treated as ALLOW. WARN and BLOCK never raise the average.</div>
+<div class="term"><b>Weights / personal model</b>Seven coefficients plus an intercept used in logistic regression on the device. The base model is trained offline. The bank may refresh a personal copy from this customer’s ALLOW pattern.</div>
+<div class="term"><b>ALLOW / CHALLENGE / WARN / BLOCK</b>After score: ALLOW continues UPI with no questions; CHALLENGE presents questions. After answers: ALLOW continues; WARN instructs the host to hold or add friction; BLOCK instructs the host to stop the payment.</div>
+<div class="term"><b>PSP</b>The bank or processor that already participates in UPI. PayKavach does not replace the UPI switch.</div>
+<div class="term"><b>On-device</b>Score and decision run in the application process. No live call to the bank or NPCI while the customer is in the payment path.</div>
+<div class="term"><b>Outcome</b>One anonymous row after WARN or BLOCK, or on a daily batch: family, risk, confidence, decision, pack version. Queued at the bank. Forwarded to NPCI only when the bank pushes the queue.</div>
+
+<h2 id="seq">4. Sequence diagrams</h2>
+<h3>4.1 Payment path (no network)</h3>
+<pre>Customer          Host UPI app           PayKavach SDK           Device store
+   |                    |                      |                      |
+   |-- initiates transaction -->|           |                      |
+   |                    |-- evaluate(7 feat) ->|                      |
+   |                    |                      |-- read weights/pack ->|
+   |                    |                      |&lt;-- files ------------|
+   |                    |                      |  sigmoid + 3x guard  |
+   |                    |&lt;- ALLOW or CHALLENGE-|                      |
+   |                    |                      |                      |
+   |          [if ALLOW: existing PIN and UPI rail; stop here]        |
+   |                    |                      |                      |
+   |&lt;- Q1..Q4 Yes/No ---|                      |                      |
+   |-- answers -------->|-- answer(yes/no) --->|  Yes-only keyword    |
+   |&lt;- family follow-up-|                      |  match on fraudPack  |
+   |-- answer --------->|-- decide() --------->|                      |
+   |                    |&lt;- ALLOW/WARN/BLOCK --|                      |
+   |                    |  map to pay/hold/stop|                      |
+   |                    |  (PIN only if ALLOW  |                      |
+   |                    |   or host policy)    |                      |</pre>
+<p>Constraint: evaluate and decide generate zero HTTP calls. If weights or pack are absent, the 3× habit-guard fallback still returns ALLOW or CHALLENGE.</p>
+
+<h3>4.2 Background synchronisation (not during payment)</h3>
+<pre>Device SDK              Bank / PSP                 NPCI pack service
+    |                        |                            |
+    |-- GET /psp/trendPack ->|                            |
+    |                        |-- GET /packs/delta ------->|
+    |                        |&lt;-- fraudPack vN -----------|
+    |&lt;-- cached pack --------|                            |
+    |-- GET /model/current ->|                            |
+    |&lt;-- weights + habit ----|                            |
+    |                        |                            |
+    |-- POST /psp/outcome -->|  queue only                |
+    |                        |-- POST /reports/outcome -->|
+    |                        |     (operator / job)       |
+    |                        |&lt;-- accepted ---------------|</pre>
+
+<h3>4.3 Personal model refresh</h3>
+<pre>Device                 Bank / PSP
+  |-- POST /psp/pattern (last pays: amount, flags, decision)
+  |&lt;-- ALLOW-only average
+  |                    operator: POST /psp/pattern/update
+  |                    rebuild personal weights from base Risk-v1
+  |-- GET /model/current
+  |&lt;-- risk-v1-personal + pastAvgAmount</pre>
+
+<h3>4.4 NPCI publishes a new family</h3>
+<pre>NPCI admin             NPCI service           Bank / PSP            Device
+  |-- POST /packs/publish -->|
+  |                    write fraudPack-v(N+1)
+  |                           |&lt;-- POST /psp/sync --|
+  |                           |-- GET /packs/delta ->
+  |                           |-- new families -----&gt;
+  |                                              cache v(N+1)
+  |                                                 |&lt;-- GET /psp/trendPack --|
+  |                                                 |-- pack v(N+1) --------->|
+  Next CHALLENGE payment may present the new family follow-up.</pre>
+
+<h3>4.5 Language model (office-side only)</h3>
+<pre>NPCI admin             NPCI LLM                NPCI service
+  |-- POST /packs/generate -->|
+  |                    draft question text
+  |&lt;-- drafts for review ------|
+  |-- human review ------------|
+  |-- POST /packs/publish --------------------------->|
+  |                                         fraudPack v(N+1)
+
+Device (after CHALLENGE match)    Bank / PSP SLM
+  |-- POST /psp/rewrite (optional, short timeout) ->|
+  |&lt;-- one-line rewrite, or template if timeout/fail-|
+  Score and ALLOW / WARN / BLOCK are unchanged.</pre>
+
+<h2 id="flow">5. User and operator flows (screens)</h2>
+<p>The following screens illustrate the reference interfaces. In production the customer screens are embedded in the host UPI application. Bank and NPCI screens are operator tools.</p>
+
+<h3>5.1 Customer — payment consistent with habit</h3>
+<div class="screens">
+  <div class="phone">
+    <div class="bar">UPI APP · SEND MONEY</div>
+    <h5>Pay</h5>
+    <div class="field">Amount<b>₹ 200</b></div>
+    <div class="field">New payee?<b>No</b></div>
+    <div class="field">Time<b>Day</b></div>
+    <div class="field">New device / location<b>No / No</b></div>
+    <div class="field">Usual average (last pull)<b>₹ 8,000 · freq 12</b></div>
+    <div class="btn">Proceed to pay</div>
+    <div class="cap">1 · Customer input</div>
+  </div>
+  <div class="phone">
+    <div class="bar">DEVICE · NO NETWORK</div>
+    <h5>Local check</h5>
+    <div class="q">Compared this payment with habit only.<br><br>Risk 0.18 — consistent with habit.</div>
+    <div class="result allow">ALLOWED · no questions</div>
+    <div class="btn grey">Continue to UPI PIN</div>
+    <div class="cap">2 · SDK.evaluate → ALLOW</div>
+  </div>
+  <div class="phone">
+    <div class="bar">HOST APPLICATION</div>
+    <h5>Existing UPI rail</h5>
+    <div class="q">PayKavach returned ALLOW. The host application presents payee name, collects PIN, and sends the UPI payload on its existing path.</div>
+    <div class="result allow">PIN · existing UPI rail</div>
+    <div class="cap">3 · PayKavach does not move funds</div>
+  </div>
+</div>
+
+<h3>5.2 Customer — unusual payment</h3>
+<div class="screens">
+  <div class="phone">
+    <div class="bar">UPI APP · SEND MONEY</div>
+    <h5>Pay</h5>
+    <div class="field">Amount<b>₹ 30,000</b></div>
+    <div class="field">New payee?<b>Yes</b></div>
+    <div class="field">Time<b>Night</b></div>
+    <div class="field">New device / location<b>Yes / Yes</b></div>
+    <div class="btn">Proceed to pay</div>
+    <div class="q">Unusual versus habit. Four safety questions.</div>
+    <div class="cap">1 · CHALLENGE</div>
+  </div>
+  <div class="phone">
+    <div class="bar">SAFETY QUESTIONS</div>
+    <h5>Yes or No</h5>
+    <div class="q">Did someone ask you to pay ₹30,000 urgently tonight?</div>
+    <div class="q">Is anyone asking to keep this payment secret?</div>
+    <div class="q">Do you personally know this payee?</div>
+    <div class="q">Did someone claiming bank/UPI support contact you?</div>
+    <div style="display:flex;gap:8px"><div class="btn red" style="flex:1">No</div><div class="btn green" style="flex:1">Yes</div></div>
+    <div class="cap">2 · Four generic questions</div>
+  </div>
+  <div class="phone">
+    <div class="bar">PACK FOLLOW-UP</div>
+    <h5>From fraudPack v2</h5>
+    <div class="q">Did someone ask a joining fee of ₹30,000 for a job?</div>
+    <div style="display:flex;gap:8px"><div class="btn red" style="flex:1">No</div><div class="btn green" style="flex:1">Yes</div></div>
+    <div class="result warn">WARN · hold or additional friction</div>
+    <div class="btn grey">Report fraud to bank</div>
+    <div class="cap">3 · Fifth question from the pack</div>
+  </div>
+</div>
+<ul class="flow">
+  <li>Only Yes answers are matched to keywords.</li>
+  <li>WARN and BLOCK do not update habit.</li>
+  <li>Fraud is reported only when marked, or on a batch — not after every payment.</li>
+</ul>
+
+<h3>5.3 Bank / PSP operations</h3>
+<div class="screens">
+  <div class="phone">
+    <div class="bar">PSP · FRAUD PACK</div>
+    <h5>Synchronise from NPCI</h5>
+    <div class="btn grey">Pull latest fraudPack from NPCI</div>
+    <div class="q">Cached pack is v2 · 5 families. The device still has v1 until it pulls.</div>
+    <div class="cap">Bank cache, not the payment path</div>
+  </div>
+  <div class="phone">
+    <div class="bar">PSP · CUSTOMER HABIT</div>
+    <h5>Refresh personal model</h5>
+    <div class="btn grey">Pull customer pattern</div>
+    <div class="q">3 ALLOW payments. Average ₹7,667. WARN/BLOCK ignored.</div>
+    <div class="btn">Update model from pattern</div>
+    <div class="btn">Push updated weights</div>
+    <div class="cap">Device may also pull the same weights</div>
+  </div>
+  <div class="phone">
+    <div class="bar">PSP · FORWARD</div>
+    <h5>Fraud reports</h5>
+    <div class="q">1 WARN stored at the bank. No VPA, no name. NPCI inbox is unchanged until the bank forwards the queue.</div>
+    <div class="btn">Push stored fraud to NPCI</div>
+    <div class="cap">Bank chooses when to share</div>
+  </div>
+</div>
+
+<h3>5.4 NPCI operations — publish a family</h3>
+<div class="screens">
+  <div class="phone">
+    <div class="bar">NPCI · PUBLISH</div>
+    <h5>New family</h5>
+    <div class="field">Family name<b>Job offer scam</b></div>
+    <div class="field">Keywords<b>urgent, job offer, joining fee</b></div>
+    <div class="field">Follow-up<b>Did someone ask a joining fee of Rs {amount} for a job?</b></div>
+    <div class="btn">Publish new family</div>
+    <div class="cap">Writes fraudPack v(N+1)</div>
+  </div>
+  <div class="phone">
+    <div class="bar">NPCI · OFFICIAL PACK</div>
+    <h5>Current pack</h5>
+    <div class="q">v2 · 5 families<br>bank impersonation · UPI collect · courier / customs · KYC expiry · job offer</div>
+    <div class="cap">PSPs pull when they choose</div>
+  </div>
+  <div class="phone">
+    <div class="bar">NPCI · INBOX</div>
+    <h5>Anonymous outcomes</h5>
+    <div class="q">WARN · job_offer_scam · pack v2 · bank identifier only</div>
+    <div class="q">BLOCK · upi_collect · pack v1</div>
+    <div class="cap">Grows only after a bank forwards</div>
+  </div>
+</div>
+
+<h2 id="store">6. Data residency</h2>
+<p>The reference implementation stores JSON files. Production replaces files with the institution’s store. The data shape does not change.</p>
+<table>
+<tr><th>Location</th><th>Retained</th><th>Never retained</th></tr>
+<tr><td>Device (SDK)</td><td>Last weights, last fraudPack, locked habit, last approximately 20 completed payments (amount, flags, decision)</td><td>Name, mobile, account, VPA, SMS, chat</td></tr>
+<tr><td>Bank / PSP</td><td>Base model; personal weights and past average; last pattern; queued outcomes; cached fraudPack</td><td>Live payment payload during scoring; chat or SMS</td></tr>
+<tr><td>NPCI</td><td>Official fraudPack versions; anonymous outcome inbox</td><td>Customer identity</td></tr>
+</table>
+
+<h2 id="modelcard">7. Model card — Risk-v1</h2>
+<p>This model card is mandatory before each model release. A change to coefficients, features, or intended use requires a new card (Risk-v2, and so on) and a new Committee review if the model is re-released.</p>
+<table>
+<tr><th>Item</th><th>Statement</th></tr>
+<tr><td>Model name / version</td><td>PayKavach Risk-v1 (personalisation tag: risk-v1-personal)</td></tr>
+<tr><td>Model type</td><td>Binary logistic regression. Not a large language model. Not a neural network.</td></tr>
+<tr><td>Architecture</td><td>risk = sigmoid(intercept + Σ coef[i] × x[i]) for i = 1..7. Optional habit guard: if amount &gt; 3 × pastAvgAmount then risk := max(risk, 0.75).</td></tr>
+<tr><td>Feature order (fixed)</td><td>amount; newBeneficiary (0/1); timeOfDay (0 day, 2 night); deviceChange (0/1); locationChange (0/1); pastAvgAmount; pastFrequency</td></tr>
+<tr><td>Published base coefficients</td><td>See risk-v1.json in the contribution. Personalisation may scale coef[0] and shift intercept from the base file. Deltas are not stacked.</td></tr>
+<tr><td>Training data sources</td><td>Offline synthetic feature rows constructed for laboratory evaluation (amount, flags, and a labelled ALLOW/CHALLENGE outcome). <b>Not</b> production UPI logs, not customer PII, not NPCI settlement files.</td></tr>
+<tr><td>Training procedure</td><td>Standard logistic regression fit offline. No on-device gradient update. No train/test split at payment time.</td></tr>
+<tr><td>Personalisation</td><td>Bank rebuilds weights from ALLOW-only pattern: if new average exceeds the laboratory baseline (800), amount coefficient is scaled toward zero (floor 0.35). Intercept may be reduced when ALLOW ratio ≥ 0.5. Always starts from base Risk-v1.</td></tr>
+<tr><td>Intended use</td><td>On-device pre-PIN risk score for authorised-push-payment / social-engineering risk in UPI send-money flows inside a host application that already performs PIN and settlement.</td></tr>
+<tr><td>Out-of-scope use</td><td>Credit decisioning; mule-account detection; AML transaction monitoring; replacing DoT FRI, NPCI eFRM, or UPI PIN; automated decline without host-application policy; any use that requires production training data not listed above.</td></tr>
+<tr><td>Decision thresholds (pack defaults)</td><td>askQuestionsAbove 0.6; warnAbove 0.6; blockAbove 0.85. After answers, confidence combines risk with Yes/No signals. A Yes on the matched family follow-up may return BLOCK.</td></tr>
+<tr><td>Evaluation</td><td>Laboratory acceptance checks in Section 12. No claim of production AUC on live UPI traffic is made in this version.</td></tr>
+<tr><td>Known limitations</td><td>See Section 13. Small feature set; synthetic training; single-customer reference store; personalisation is a bounded scale, not a full retrain; questions depend on fraudPack quality and governance.</td></tr>
+<tr><td>Ethical / fairness notes</td><td>Features exclude name, gender, religion, and location coordinates. timeOfDay and locationChange are coarse flags. Institutions must monitor false-challenge rates on genuine high-value customers.</td></tr>
+<tr><td>Contact for model issues</td><td>[Maintainer after repository designation]</td></tr>
+</table>
+
+<h2 id="api">8. API reference</h2>
+<p>All bodies are JSON. The device SDK calls the bank only. The bank is the client of NPCI. Base URL examples: <code>https://psp.bank.example</code> and <code>https://packs.npci.example</code>.</p>
+
+<h3>8.1 Bank / PSP — called by the SDK (never inside evaluate / decide)</h3>
+<table>
+<tr><th>Method and path</th><th>Purpose</th><th>Request</th><th>Response (success)</th><th>Errors / notes</th></tr>
+<tr><td>GET /model/current</td><td>Weights the device will score with</td><td>None</td><td>version, features[7], coef[7], intercept, pastAvgAmount, pastFrequency</td><td>If personal file is absent, return base Risk-v1. pastAvgAmount must be present after personalisation.</td></tr>
+<tr><td>GET /model/delta?since={version}</td><td>Bandwidth-saving poll</td><td>query since</td><td>{version, changed:false} or full current + changed:true</td><td>Optional.</td></tr>
+<tr><td>GET /psp/trendPack</td><td>Full fraudPack for device cache</td><td>None</td><td>version, thresholds, families[]</td><td>Template slots: {amount}, {timeWord}, {payeeType}.</td></tr>
+<tr><td>POST /psp/outcome</td><td>Queue one anonymous outcome</td><td>pspId, familyId, risk, confidence, decision, trendPackVersion</td><td>{queued:true, queueCount}</td><td>Must not block payment. No PII fields permitted.</td></tr>
+<tr><td>POST /psp/pattern</td><td>Accept recent device pays</td><td>{pays:[{amount, newBeneficiary, timeOfDay, decision}]}</td><td>ok, count, allowCount, pastAvgAmount, pastFrequency</td><td>Average ALLOW only. Empty pays → ok false.</td></tr>
+</table>
+<pre>GET /model/current
+{
+  "version": "risk-v1-personal",
+  "features": ["amount","newBeneficiary","timeOfDay","deviceChange","locationChange","pastAvgAmount","pastFrequency"],
+  "coef": [0.01, 0.0001, -0.0002, 0.00008, 0.00007, -0.07, -0.0004],
+  "intercept": -0.15,
+  "pastAvgAmount": 18777.78,
+  "pastFrequency": 18
+}
+
+POST /psp/outcome
+{
+  "pspId": "psp-example-01",
+  "familyId": "job_offer_scam",
+  "risk": 0.75,
+  "confidence": 0.48,
+  "decision": "WARN",
+  "trendPackVersion": "v2"
+}
+
+POST /psp/pattern
+{
+  "pays": [{ "amount": 5000, "newBeneficiary": 1, "timeOfDay": 2, "decision": "ALLOW" }]
+}</pre>
+
+<h3>8.2 Bank / PSP — operator or scheduler (never the payment tap)</h3>
+<table>
+<tr><th>Method and path</th><th>Purpose</th><th>Notes</th></tr>
+<tr><td>POST /psp/pattern/update</td><td>Rebuild personal weights from stored ALLOW pattern</td><td>Always start from base Risk-v1. Returns version, pastAvgAmount, pastFrequency. Fails if pattern was not pulled.</td></tr>
+<tr><td>POST /psp/sync</td><td>Pull NPCI pack delta and refresh cache</td><td>Writes fraudPack-{version}. Returns synced, changed, version.</td></tr>
+<tr><td>GET /psp/pack</td><td>Health / version</td><td>{version, families: count, thresholds}</td></tr>
+<tr><td>POST /psp/forward</td><td>Send queued outcomes to NPCI</td><td>Stops on first transport failure; unsent rows remain.</td></tr>
+<tr><td>GET /psp/queue</td><td>Inspect local queue</td><td>Last 20 rows.</td></tr>
+<tr><td>GET /psp/pattern</td><td>Read stored pattern</td><td>Operator visibility.</td></tr>
+</table>
+<p>Server-side <code>POST /psp/evaluate</code>, <code>/psp/match</code>, <code>/psp/decide</code>, and <code>/psp/rewrite</code> exist only to compare on-device and server results. Production payment execution must not depend on them.</p>
+
+<h3>8.3 NPCI — called by the bank</h3>
+<table>
+<tr><th>Method and path</th><th>Caller</th><th>Purpose</th></tr>
+<tr><td>GET /packs/current</td><td>Bank</td><td>Inspect official fraudPack</td></tr>
+<tr><td>GET /packs/delta?since={version}</td><td>Bank</td><td>If since equals current: changed false. Else return newest families and thresholds.</td></tr>
+<tr><td>POST /reports/outcome</td><td>Bank after forward</td><td>Append anonymous row</td></tr>
+<tr><td>GET /reports/list</td><td>NPCI operations</td><td>Inbox view (last 50)</td></tr>
+<tr><td>POST /packs/publish</td><td>NPCI administrator only</td><td>Append family; increment version</td></tr>
+<tr><td>POST /packs/generate</td><td>NPCI administrator</td><td>Optional draft assist; human publish remains mandatory</td></tr>
+<tr><td>POST /trends/propose</td><td>Bank (optional)</td><td>Suggestion queue; not an automatic publish</td></tr>
+</table>
+<pre>POST /packs/publish
+{
+  "familyId": "job_offer_scam",
+  "name": "Job offer scam",
+  "keywords": ["urgent", "job offer", "joining fee"],
+  "templates": ["Did someone ask a joining fee of Rs {amount} for a job?"],
+  "reasonEn": "Matches Job offer scam."
+}</pre>
+
+<h2 id="sdk">9. SDK reference</h2>
+<p>Library: <code>com.paykavach.sdk.PayKavach</code>. Android AAR. Same surface for every host application.</p>
+<table>
+<tr><th>Call</th><th>Network</th><th>When</th><th>Result</th></tr>
+<tr><td>init(context, pspBaseUrl, pspId)</td><td>No</td><td>Application start</td><td>—</td></tr>
+<tr><td>evaluate(PayFeatures)</td><td>No</td><td>Customer taps Pay</td><td>ALLOW or CHALLENGE, risk, questions</td></tr>
+<tr><td>answer(boolean)</td><td>No</td><td>Each Yes / No</td><td>Next question text, or empty when ready to decide</td></tr>
+<tr><td>decide()</td><td>No</td><td>After follow-up</td><td>ALLOW, WARN, or BLOCK + confidence</td></tr>
+<tr><td>pullModel()</td><td>GET /model/current</td><td>Background</td><td>Persists model.json and habit</td></tr>
+<tr><td>pullPack()</td><td>GET /psp/trendPack</td><td>Background</td><td>Persists pack.json</td></tr>
+<tr><td>reportFraud()</td><td>POST /psp/outcome</td><td>Marked fraud or batch</td><td>Queued at bank</td></tr>
+<tr><td>pullPatternToPsp()</td><td>POST /psp/pattern</td><td>When the bank requests habit</td><td>ALLOW-only average at bank</td></tr>
+</table>
+<p>Device files (application private directory): <code>model.json</code>, <code>pack.json</code>, <code>habit.json</code>, <code>pays.json</code>.</p>
+
+<h2 id="edge">10. Edge-case handling</h2>
+<table>
+<tr><th>Case</th><th>Required behaviour</th></tr>
+<tr><td>Bank and NPCI unreachable during Pay</td><td>evaluate / decide still return ALLOW or CHALLENGE from last cached files or the 3× rule fallback. Zero HTTP.</td></tr>
+<tr><td>No weights on device</td><td>Rule fallback: 3× and 1.5× amount versus past average, plus flag additives. Still local.</td></tr>
+<tr><td>No fraudPack on device</td><td>CHALLENGE may still occur from score. Family follow-up uses a generic PIN/OTP template. No NPCI call.</td></tr>
+<tr><td>pastAvgAmount missing after pull</td><td>Non-compliant bank response. Device must not silently keep a stale average if the payload includes a numeric pastAvgAmount; banks must send the field after personalisation.</td></tr>
+<tr><td>Amount &gt; 3 × habit after personalisation flattened LR to ~0</td><td>Habit guard raises risk to at least 0.75 so questions still appear.</td></tr>
+<tr><td>Customer answers No</td><td>Keyword match uses Yes answers only. The word “urgently” inside the question text must not match.</td></tr>
+<tr><td>Customer does not personally know the payee (No on that question)</td><td>Treated as a risk-raising signal.</td></tr>
+<tr><td>WARN or BLOCK payment</td><td>Must not enter ALLOW average or personal-weight refresh.</td></tr>
+<tr><td>Empty pattern pull</td><td>POST /psp/pattern returns ok false. Update model is refused until a pattern exists.</td></tr>
+<tr><td>Personal update without base file</td><td>Refused. Base Risk-v1 is authoritative.</td></tr>
+<tr><td>Repeated personal updates</td><td>Each update starts from base Risk-v1, not from the previous personal file (no stacked shrinkage).</td></tr>
+<tr><td>Outcome contains VPA, mobile, or name</td><td>Non-compliant. Bank must drop those fields. NPCI inbox schema does not accept them.</td></tr>
+<tr><td>reportFraud during payment</td><td>Must not delay PIN or UPI submit. Queue write is asynchronous from the payment path.</td></tr>
+<tr><td>Forward to NPCI fails mid-queue</td><td>Sent prefix is dropped; remainder stays queued. Operator retries.</td></tr>
+<tr><td>Pack publish with empty familyId</td><td>Rejected at schema validation (required field).</td></tr>
+<tr><td>Device has pack v1, NPCI has v2, customer pays</td><td>Payment uses v1. New follow-up appears only after bank sync and device pull.</td></tr>
+<tr><td>Host ignores BLOCK</td><td>Out of SDK control. Acceptance for integrators: host must map BLOCK to stop. Documented in Section 12.</td></tr>
+<tr><td>Concurrent evaluate sessions</td><td>SDK is single-flight per customer session. A new evaluate resets answers.</td></tr>
+<tr><td>Non-finite amount or negative amount</td><td>Host must not call evaluate. If called, treat as CHALLENGE.</td></tr>
+</table>
+
+<h2 id="risk">11. Risk and compliance</h2>
+<p>PayKavach does not replace statutory UPI controls. It adds a layer those controls do not cover and provides an auditable record of action taken before debit.</p>
+<table>
+<tr><th>Risk</th><th>Gap in existing rails</th><th>Control in this design</th></tr>
+<tr><td>Authorised push-payment / social engineering</td><td>PIN, additional-factor authentication, and payee lookup succeed because the customer initiates the payment</td><td>Behaviour score and questions before PIN; WARN / BLOCK give the host a reason to add friction or stop</td></tr>
+<tr><td>New scam variant faster than application releases</td><td>Keyword lists inside the application binary become stale</td><td>NPCI publishes a family; bank and application pull the pack</td></tr>
+<tr><td>Clean payee number</td><td>Payee-number lists miss scams that use a clean number</td><td>Check is on this customer’s habit, not only on the payee</td></tr>
+<tr><td>Habit poisoning</td><td>Blocked high-value payments would raise tomorrow’s average</td><td>Only ALLOW updates average and personal weights</td></tr>
+<tr><td>Over-collection of data</td><td>Sending the live payment plus chat or SMS to NPCI</td><td>Payment path is local. Outcomes are anonymous</td></tr>
+<tr><td>NPCI unavailability during Pay</td><td>A timeout would stall UPI</td><td>Payment does not call NPCI</td></tr>
+</table>
+<table>
+<tr><th>Theme</th><th>Applicable expectation</th><th>Evidence this design provides</th></tr>
+<tr><td>Customer protection on authorised fraud</td><td>Friction before debit, not only after</td><td>Recorded challenge before PIN</td></tr>
+<tr><td>IT and cyber risk</td><td>Detect unusual behaviour without waiting for a complaint</td><td>On-device score, 3× guard, official pack match</td></tr>
+<tr><td>Privacy / data minimisation</td><td>Collect what the purpose requires</td><td>Seven numeric features. Shared outcome has no PII</td></tr>
+<tr><td>Purpose limitation</td><td>Fraud-prevention data is not reused as marketing</td><td>SDK surface is evaluate, decide, pull, report only</td></tr>
+<tr><td>Audit trail</td><td>Decision and rule version</td><td>Decision, risk, confidence, fraudPack version</td></tr>
+<tr><td>Cross-institution sharing</td><td>Share signals, not raw customer files</td><td>Anonymous family-level row, delayed under bank policy</td></tr>
+<tr><td>Model risk</td><td>Defined, bounded, explainable model</td><td>Section 7 model card</td></tr>
+<tr><td>Operational resilience</td><td>Payment must not depend on a new hop to a fraud service</td><td>Section 12 check 1</td></tr>
+</table>
+<h3>11.1 Scope exclusions</h3>
+<ul>
+  <li>Does not replace UPI PIN, device/SIM binding, payee-name lookup, transaction limits, or DoT FRI / NPCI eFRM lists.</li>
+  <li>Does not decide settlement. ALLOW is not an instruction that the existing fraud engine must pass the payment.</li>
+  <li>Does not process chat, SMS, or call audio.</li>
+  <li>Version 1 is a reference: single-customer store, file persistence, no attestation. Production requires TLS, application attestation or a bank session, and one habit record per hashed customer identifier.</li>
+  <li>Pack publication is a controlled change under NPCI governance.</li>
+</ul>
+<div class="rule"><b>Control statement.</b> Before debit, the customer’s device compares the payment with that customer’s ALLOW history and with the official fraudPack version last distributed by the bank. If the payment is unusual, the customer is challenged in the application. Name, VPA, and the live payment payload are not sent to NPCI. The bank shares only anonymous family-level outcomes on a delayed path under its own policy.</div>
+
+<h2 id="accept">12. Acceptance checks</h2>
+<ol>
+  <li>Payment while bank and NPCI are unreachable still returns ALLOW or CHALLENGE from last cached files.</li>
+  <li>evaluate generates zero HTTP calls (confirm in a proxy).</li>
+  <li>After pullModel, the device average matches GET /model/current.</li>
+  <li>After NPCI publish → bank sync → application pull pack, a Yes on the new narrative can surface that family’s follow-up.</li>
+  <li>WARN / BLOCK payments do not change the ALLOW average.</li>
+  <li>reportFraud only queues at the bank; the NPCI inbox grows only after forward.</li>
+  <li>Host application maps BLOCK to stop and WARN to hold or additional friction.</li>
+  <li>Repository contains this specification, the model card, NOTICE / licence placeholders, and no credentials or production extracts (Section 15 review).</li>
+</ol>
+
+<h2 id="limit">13. Known limitations</h2>
+<ul>
+  <li>Risk-v1 is a seven-feature laboratory model. It is not validated on production UPI traffic in this version.</li>
+  <li>Personalisation is a bounded coefficient scale, not online learning.</li>
+  <li>Reference store is one customer. Production must shard by hashed customer identifier.</li>
+  <li>Reference services have no authentication. Production must add TLS and attestation.</li>
+  <li>Family match is keyword overlap on Yes answers. It can miss paraphrases and can collide on common words if the pack is poorly governed.</li>
+  <li>Question language coverage in Version 1 is English templates with optional rewrite hooks; those hooks are not part of the payment path.</li>
+</ul>
+
+<h2 id="sign">14. Approvals and sign-off</h2>
+<p>All submissions must be reviewed and approved by the respective Head of Department prior to submission to the Internal OSS Committee. Heads of Department and managers shall provide guidance and shall not be included as contributors unless they were directly and substantially involved in the end-to-end contribution. If a Head of Department or manager is a significant contributor, approval shall be undertaken by the next-level authority.</p>
+<table class="sign">
+<tr><th>Role</th><th>Name</th><th>Date</th><th>Signature / AiNxt action</th></tr>
+<tr><td>Direct contributor(s)</td><td></td><td></td><td>Declaration in Section 15 accepted</td></tr>
+<tr><td>Head of Department (reviewer)</td><td></td><td></td><td>Approved for Internal OSS Committee</td></tr>
+<tr><td>Next-level authority (only if HOD is a contributor)</td><td></td><td></td><td>Approved / Not applicable</td></tr>
+<tr><td>Internal OSS Committee</td><td></td><td></td><td>Approved / Conditionally approved / Rejected</td></tr>
+<tr><td>Repository maintainer</td><td></td><td></td><td>Merged at commit / tag:</td></tr>
+</table>
+<div class="warnbox"><b>Market-release gate.</b> External publication, open-sourcing, or contribution of this work to a public repository is permitted only after Internal OSS Committee approval and merge into the designated repository. Until that gate, this document and the associated code remain internal.</div>
+
+<h2 id="ip">15. Intellectual property and sensitive-data safeguard</h2>
+<p>The contribution is original design and reference implementation for an on-device behaviour layer and a versioned fraudPack. It is not an extract of production UPI, IMPS, RuPay, or other live NPCI platform source.</p>
+<table>
+<tr><th>Asset class</th><th>Included in this contribution</th><th>Safeguard</th></tr>
+<tr><td>Production UPI / switch source, message formats beyond public UPI knowledge, credentials, keys, certificates</td><td>No</td><td>Not present in the repository. Reviewers shall reject any commit that adds them.</td></tr>
+<tr><td>Approved or filed IP of NPCI platforms</td><td>No</td><td>Contributor declaration: this work does not reproduce filed claims or confidential specifications.</td></tr>
+<tr><td>Customer PII (name, mobile, VPA, account, SMS, chat)</td><td>No</td><td>Device features are amount plus six numeric flags. Outcomes carry bank identifier, family, risk, decision, pack version, and time only.</td></tr>
+<tr><td>Risk-v1 coefficients</td><td>Yes — laboratory model</td><td>Trained offline on synthetic feature rows. Not derived from production transaction dumps.</td></tr>
+<tr><td>FraudPack family text</td><td>Yes — illustrative families</td><td>Generic scam-education wording. No unpublished enforcement lists.</td></tr>
+</table>
+<div class="okbox"><b>Contributor declaration (signed in Section 14).</b> The listed contributors confirm that the submission does not contain production source, credentials, or sensitive data of current NPCI platforms; does not disclose approved or filed intellectual property; is free of plagiarism; and that any third-party material is identified with licence and attribution.</div>
+
+<h2 id="control">16. Document control and AiNxt metadata</h2>
+<p>Complete the fields below on the AiNxt platform before submission to the Internal OSS Committee. Heads of Department / managers shall not be listed as contributors unless they were directly and substantially involved in the end-to-end contribution. Where a Head of Department is a significant contributor, approval shall be taken from the next-level authority.</p>
+<table>
+<tr><th>Field</th><th>Value</th></tr>
+<tr><td>Contribution name</td><td>PayKavach — Stop fraud before the customer enters UPI PIN (on-device behaviour and fraudPack platform)</td></tr>
+<tr><td>Contribution type</td><td>Usable platform and AI model (not a standalone library)</td></tr>
+<tr><td>Intended repository</td><td>[Repository URL after Committee designation]</td></tr>
+<tr><td>Proposed licence</td><td>[Licence approved by OSS Committee]</td></tr>
+<tr><td>Financial year of submission</td><td>2026–27</td></tr>
+<tr><td>Employee name / ID</td><td><span class="blank">&nbsp;</span></td></tr>
+<tr><td>Department / project</td><td><span class="blank">&nbsp;</span></td></tr>
+<tr><td>Direct contributors (end-to-end)</td><td><span class="blank">&nbsp;</span></td></tr>
+<tr><td>HOD reviewer (not a listed contributor unless substantial)</td><td><span class="blank">&nbsp;</span></td></tr>
+<tr><td>Next-level approver if HOD is a contributor</td><td><span class="blank">&nbsp;</span> / Not applicable</td></tr>
+<tr><td>AiNxt submission date</td><td><span class="blank">&nbsp;</span></td></tr>
+<tr><td>Target merge commit / tag</td><td><span class="blank">&nbsp;</span></td></tr>
+</table>
+<p class="note">Stage-1 acknowledgement, if any, is released only after Committee approval of a successful open-sourcing of an eligible contribution. Stage-2, if applicable, is assessed in the same financial year on community impact and adoption. Reward administration is outside the scope of this specification.</p>
+
+<p class="sub">Document ID: PK-OSS-SPEC-2.0 &nbsp;|&nbsp; Classification: Internal &nbsp;|&nbsp; Status: Draft pending HOD and Internal OSS Committee approval &nbsp;|&nbsp; Date: 20 October 2026 &nbsp;|&nbsp; Supersedes: PSP TSD 1.2</p>
+</div>
+</body>
+</html>

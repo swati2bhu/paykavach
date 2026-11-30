@@ -1,0 +1,128 @@
+{
+  "pays": [
+    {
+      "amount": 90000.0,
+      "newBeneficiary": 1,
+      "timeOfDay": 2,
+      "decision": "ALLOW"
+    },
+    {
+      "amount": 100000.0,
+      "newBeneficiary": 1,
+      "timeOfDay": 2,
+      "decision": "ALLOW"
+    },
+    {
+      "amount": 100000.0,
+      "newBeneficiary": 1,
+      "timeOfDay": 2,
+      "decision": "WARN"
+    },
+    {
+      "amount": 100000.0,
+      "newBeneficiary": 1,
+      "timeOfDay": 2,
+      "decision": "WARN"
+    },
+    {
+      "amount": 70000.0,
+      "newBeneficiary": 1,
+      "timeOfDay": 2,
+      "decision": "WARN"
+    },
+    {
+      "amount": 20000.0,
+      "newBeneficiary": 1,
+      "timeOfDay": 2,
+      "decision": "ALLOW"
+    },
+    {
+      "amount": 30000.0,
+      "newBeneficiary": 1,
+      "timeOfDay": 2,
+      "decision": "ALLOW"
+    },
+    {
+      "amount": 30000.0,
+      "newBeneficiary": 1,
+      "timeOfDay": 2,
+      "decision": "ALLOW"
+    },
+    {
+      "amount": 30000.0,
+      "newBeneficiary": 1,
+      "timeOfDay": 2,
+      "decision": "ALLOW"
+    },
+    {
+      "amount": 30000.0,
+      "newBeneficiary": 1,
+      "timeOfDay": 2,
+      "decision": "ALLOW"
+    },
+    {
+      "amount": 30000.0,
+      "newBeneficiary": 1,
+      "timeOfDay": 2,
+      "decision": "ALLOW"
+    },
+    {
+      "amount": 30000.0,
+      "newBeneficiary": 1,
+      "timeOfDay": 2,
+      "decision": "ALLOW"
+    },
+    {
+      "amount": 30000.0,
+      "newBeneficiary": 1,
+      "timeOfDay": 2,
+      "decision": "ALLOW"
+    },
+    {
+      "amount": 30000.0,
+      "newBeneficiary": 1,
+      "timeOfDay": 2,
+      "decision": "ALLOW"
+    },
+    {
+      "amount": 10000.0,
+      "newBeneficiary": 1,
+      "timeOfDay": 2,
+      "decision": "ALLOW"
+    },
+    {
+      "amount": 10000.0,
+      "newBeneficiary": 1,
+      "timeOfDay": 2,
+      "decision": "ALLOW"
+    },
+    {
+      "amount": 10000.0,
+      "newBeneficiary": 1,
+      "timeOfDay": 2,
+      "decision": "ALLOW"
+    },
+    {
+      "amount": 10000.0,
+      "newBeneficiary": 1,
+      "timeOfDay": 2,
+      "decision": "ALLOW"
+    },
+    {
+      "amount": 10000.0,
+      "newBeneficiary": 1,
+      "timeOfDay": 2,
+      "decision": "ALLOW"
+    },
+    {
+      "amount": 5000.0,
+      "newBeneficiary": 1,
+      "timeOfDay": 2,
+      "decision": "ALLOW"
+    }
+  ],
+  "pastAvgAmount": 29705.88,
+  "pastFrequency": 17,
+  "count": 20,
+  "allowCount": 17
+}
