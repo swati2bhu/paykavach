@@ -15,13 +15,15 @@ final class Engine {
         final String text;
         final boolean riskyYes;
         final double weight;
+        final int variantIndex;
 
-        Asked(String factor, String label, String text, boolean riskyYes, double weight) {
+        Asked(String factor, String label, String text, boolean riskyYes, double weight, int variantIndex) {
             this.factor = factor;
             this.label = label;
             this.text = text;
             this.riskyYes = riskyYes;
             this.weight = weight;
+            this.variantIndex = variantIndex;
         }
     }
 
@@ -39,38 +41,7 @@ final class Engine {
         }
     }
 
-    private static final String[] AMOUNT = {
-            "This amount is much higher than you usually pay. Did someone push you to send it?",
-            "Are you sending this much because someone told you to do it now?",
-            "Is this amount bigger than your normal payments because someone is rushing you?"
-    };
-    private static final String[] NEW_PAYEE = {
-            "Are you paying someone you have not paid before?",
-            "This looks like a new beneficiary. Is that right?",
-            "Is this the first time you are paying this person?"
-    };
-    private static final String[] NIGHT = {
-            "Is someone asking you to pay at this late hour?",
-            "Did someone tell you this payment cannot wait until daytime?",
-            "Are you paying now because someone is rushing you tonight?"
-    };
-    private static final String[] DEVICE = {
-            "Are you paying from a phone you do not usually use?",
-            "Did you switch to a new device for this payment?",
-            "Is this payment being made from a new phone?"
-    };
-    private static final String[] LOCATION = {
-            "Are you paying from a place you do not usually use?",
-            "Is this payment happening away from your normal location?",
-            "Have you changed location for this payment?"
-    };
-    private static final String[] UNUSUAL = {
-            "This payment looks unusual for you. Did someone ask you to make it?",
-            "Something about this payment does not match your habit. Is someone pushing you to pay?",
-            "Does this payment feel out of the ordinary because someone told you to send it?"
-    };
-
-    static EvaluateResult evaluate(PayFeatures f, JSONObject model, JSONObject pack) {
+    static EvaluateResult evaluate(PayFeatures f, JSONObject model, JSONObject pack, JSONObject rotation) {
         Double lr = lrScore(f, model);
         double risk;
         String mv = "rule";
@@ -97,30 +68,111 @@ final class Engine {
         if (risk <= ask) {
             return new EvaluateResult(risk, "ALLOW", new ArrayList<String>(), mv, packV);
         }
-        List<Asked> asked = questionsFor(f);
+        JSONObject nextRot = new JSONObject();
+        List<Asked> asked = packQuestions(f, pack, rotation, nextRot);
         List<String> q = new ArrayList<String>();
         for (Asked a : asked) q.add(a.text);
-        return new EvaluateResult(risk, "CHALLENGE", q, mv, packV, asked);
+        return new EvaluateResult(risk, "CHALLENGE", q, mv, packV, asked, nextRot);
     }
 
-    /** Factors that raised this score. Each call picks a fresh wording; the list is then fixed. */
-    static List<Asked> questionsFor(PayFeatures f) {
-        int salt = (int) (System.nanoTime() ^ (System.currentTimeMillis() << 8));
-        double avg = Math.max(f.pastAvgAmount, 1);
+    /**
+     * One question per fraud family, highest prevalence first.
+     * Wording is the next unused variant of the same meaning. A later No drops that family.
+     */
+    static List<Asked> packQuestions(PayFeatures f, JSONObject pack, JSONObject rotation, JSONObject nextRot) {
         List<Asked> qs = new ArrayList<Asked>();
-        int slot = 0;
-        if (f.amount > 3 * avg) qs.add(ask("amount", "About this amount", AMOUNT, salt, slot++, 0.40));
-        if (f.newBeneficiary == 1) qs.add(ask("new_payee", "New payee", NEW_PAYEE, salt, slot++, 0.30));
-        if (f.timeOfDay >= 2) qs.add(ask("night", "Time of this payment", NIGHT, salt, slot++, 0.20));
-        if (f.deviceChange == 1) qs.add(ask("device", "New device", DEVICE, salt, slot++, 0.25));
-        if (f.locationChange == 1) qs.add(ask("location", "New place", LOCATION, salt, slot++, 0.25));
-        if (qs.isEmpty()) qs.add(ask("unusual", "Unusual payment", UNUSUAL, salt, slot, 0.40));
+        JSONArray fams = pack != null ? pack.optJSONArray("families") : null;
+        List<JSONObject> ordered = new ArrayList<JSONObject>();
+        if (fams != null) {
+            for (int i = 0; i < fams.length(); i++) {
+                JSONObject fam = fams.optJSONObject(i);
+                if (fam != null) ordered.add(fam);
+            }
+        }
+        ordered.sort((a, b) -> Integer.compare(b.optInt("prevalence", 0), a.optInt("prevalence", 0)));
+        String tw = f.timeOfDay >= 2 ? "tonight" : "today";
+        String pt = f.newBeneficiary == 1 ? "stranger" : "known person";
+        String packV = pack != null ? pack.optString("version", pack.optString("trendPackVersion", "")) : "";
+        JSONObject seenIn = seenForPack(rotation, packV);
+        JSONObject seenOut = new JSONObject();
+        for (JSONObject fam : ordered) {
+            List<String> lines = variantLines(fam);
+            if (lines.isEmpty()) continue;
+            String id = fam.optString("familyId", "");
+            int idx = nextUnused(seenIn, id, lines.size(), seenOut);
+            String text = fill(lines.get(idx), (int) f.amount, tw, pt);
+            qs.add(new Asked(id, fam.optString("name", id), text, true, 1.0, idx));
+        }
+        try {
+            if (nextRot != null) {
+                nextRot.put("pack", packV);
+                nextRot.put("seen", seenOut);
+            }
+        } catch (Exception ignored) { }
+        if (qs.isEmpty()) {
+            qs.add(new Asked("", "Safety check", "Did someone you do not know ask you to make this payment?", true, 1.0, 0));
+        }
         return qs;
     }
 
-    private static Asked ask(String factor, String label, String[] lines, int salt, int slot, double weight) {
-        String text = lines[Math.floorMod(salt + slot * 3, lines.length)];
-        return new Asked(factor, label, text, true, weight);
+    private static List<String> variantLines(JSONObject fam) {
+        List<String> lines = new ArrayList<String>();
+        JSONArray vars = fam.optJSONArray("variants");
+        if (vars != null) {
+            for (int i = 0; i < vars.length(); i++) {
+                String s = vars.optString(i, "");
+                if (!s.isEmpty()) lines.add(s);
+            }
+        }
+        if (!lines.isEmpty()) return lines;
+        JSONArray ts = fam.optJSONArray("templates");
+        if (ts != null) {
+            for (int i = 0; i < ts.length(); i++) {
+                Object t = ts.opt(i);
+                if (t instanceof String && !((String) t).isEmpty()) lines.add((String) t);
+                else if (t instanceof JSONObject) {
+                    String s = ((JSONObject) t).optString("text", "");
+                    if (!s.isEmpty()) lines.add(s);
+                }
+            }
+        }
+        return lines;
+    }
+
+    private static String fill(String text, int amount, String timeWord, String payeeType) {
+        return text.replace("{amount}", String.valueOf(amount)).replace("{timeWord}", timeWord).replace("{payeeType}", payeeType);
+    }
+
+    /** Seen indexes apply only to the pack version that produced them. */
+    private static JSONObject seenForPack(JSONObject rotation, String packV) {
+        if (rotation == null || !packV.equals(rotation.optString("pack", ""))) return null;
+        return rotation.optJSONObject("seen");
+    }
+
+    /** Lowest variant index this user has not been shown. When all are used, start again at 0. */
+    private static int nextUnused(JSONObject seenIn, String id, int n, JSONObject seenOut) {
+        JSONArray seen = seenIn == null ? null : seenIn.optJSONArray(id);
+        int pick = -1;
+        for (int i = 0; i < n; i++) {
+            if (!containsIndex(seen, i)) { pick = i; break; }
+        }
+        JSONArray next = new JSONArray();
+        if (pick < 0) {
+            pick = 0;
+        } else if (seen != null) {
+            for (int i = 0; i < seen.length(); i++) next.put(seen.optInt(i));
+        }
+        next.put(pick);
+        try { seenOut.put(id, next); } catch (Exception ignored) { }
+        return pick;
+    }
+
+    private static boolean containsIndex(JSONArray seen, int idx) {
+        if (seen == null) return false;
+        for (int i = 0; i < seen.length(); i++) {
+            if (seen.optInt(i, -1) == idx) return true;
+        }
+        return false;
     }
 
     static JSONObject match(List<String> genericYesNo, PayFeatures f, JSONObject pack) {
@@ -178,8 +230,12 @@ final class Engine {
         double g = 0, n = 0;
         if (marks != null) {
             for (Mark m : marks) {
-                boolean risky = m.riskyYes ? m.yes : !m.yes;
-                if (risky) g += m.weight;
+                if (m.yes && m.riskyYes && m.factor != null && !m.factor.isEmpty()) {
+                    JSONObject hitFam = findFamily(pack, m.factor);
+                    String name = hitFam != null ? hitFam.optString("name", m.factor) : m.factor;
+                    String packV = pack != null ? pack.optString("version", pack.optString("trendPackVersion", "?")) : "?";
+                    return new DecideResult("BLOCK", risk, 0.95, "Fraud detected — " + name, packV, m.factor);
+                }
             }
         }
         for (String a : nA) {
@@ -197,6 +253,9 @@ final class Engine {
         if (hit) return new DecideResult("BLOCK", risk, conf, "Fraud detected — " + fam.optString("name"), packV, familyId);
         if (conf > block) return new DecideResult("BLOCK", risk, conf, "High fraud likelihood — STOP", packV, familyId);
         if (conf > warn) return new DecideResult("WARN", risk, conf, "Looks odd. Verify payee before Pay.", packV, familyId);
+        if (marks != null && !marks.isEmpty()) {
+            return new DecideResult("WARN", risk, conf, "No fraud trend confirmed. Verify the payee before Pay.", packV, "");
+        }
         return new DecideResult("ALLOW", risk, conf, "No strong scam signs.", packV, familyId);
     }
 

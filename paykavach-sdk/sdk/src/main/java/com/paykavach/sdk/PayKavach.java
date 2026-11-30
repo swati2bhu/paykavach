@@ -59,7 +59,8 @@ public final class PayKavach {
         familyId = "";
         inFollowUp = false;
         lastDecide = null;
-        EvaluateResult r = Engine.evaluate(in, store.read("model.json"), store.read("pack.json"));
+        EvaluateResult r = Engine.evaluate(in, store.read("model.json"), store.read("pack.json"), store.read("qrot.json"));
+        if (r.rotation != null && r.rotation.length() > 0) store.write("qrot.json", r.rotation);
         risk = r.risk;
         stage1 = new ArrayList<String>(r.stage1);
         asked = new ArrayList<Engine.Asked>(r.asked);
@@ -72,35 +73,33 @@ public final class PayKavach {
     public String currentQuestion() { return currentQuestion; }
 
     /**
-     * Record Yes/No. After the factor questions, loads one pack follow-up.
-     * Returns next question, or empty string when it is time to call decide().
+     * Record Yes/No on the current fraud-family question.
+     * Yes confirms that family and returns empty (call decide()).
+     * No drops that family and returns the next trend, or empty when none remain.
      */
     public String answer(boolean yes) {
         String line = (yes ? "Yes. " : "No. ") + currentQuestion;
-        if (!inFollowUp && si < stage1.size()) {
-            if (si < asked.size()) {
-                Engine.Asked q = asked.get(si);
-                marks.add(new Engine.Mark(q.factor, yes, q.riskyYes, q.weight));
-            }
+        if (si < asked.size()) {
+            Engine.Asked q = asked.get(si);
+            marks.add(new Engine.Mark(q.factor, yes, q.riskyYes, q.weight));
             gA.add(line);
+            if (yes) {
+                familyId = q.factor;
+                currentQuestion = "";
+                return "";
+            }
             si++;
             if (si < stage1.size()) {
                 currentQuestion = stage1.get(si);
                 return currentQuestion;
             }
-            JSONObject m = Engine.match(gA, lastFeatures, store.read("pack.json"));
-            familyId = m.optString("familyId", "");
-            currentQuestion = m.optString("question", "Did someone ask for your UPI PIN, OTP, or QR scan for this payment?");
-            inFollowUp = true;
-            return currentQuestion;
         }
-        nA.add(line);
         currentQuestion = "";
         return "";
     }
 
     public boolean readyToDecide() {
-        return inFollowUp && nA.size() > 0;
+        return currentQuestion.isEmpty() && !marks.isEmpty();
     }
 
     /** On-device. Does not call PSP or NPCI. */
@@ -123,10 +122,33 @@ public final class PayKavach {
         return m;
     }
 
-    /** Background. GET /psp/trendPack */
+    /** One day. App-open refresh. Not used by evaluate, answer, or decide. */
+    public static final long PACK_REFRESH_MS = 24L * 60L * 60L * 1000L;
+
+    /**
+     * Background. Downloads the fraud pack only when the saved copy is missing
+     * or older than {@link #PACK_REFRESH_MS}. Pay never calls this.
+     * Returns the saved pack with <code>fromCache: true</code> when no download was needed.
+     */
+    public JSONObject pullPackIfDue() throws Exception {
+        JSONObject meta = store.read("meta.json");
+        long last = meta == null ? 0L : meta.optLong("packAt", 0L);
+        JSONObject cached = store.read("pack.json");
+        if (cached != null && System.currentTimeMillis() - last < PACK_REFRESH_MS) {
+            cached.put("fromCache", true);
+            return cached;
+        }
+        return pullPack();
+    }
+
+    /** Background. GET /psp/trendPack. Saves pack.json and the pull time. */
     public JSONObject pullPack() throws Exception {
         JSONObject t = psp.get("/psp/trendPack");
         store.write("pack.json", t);
+        JSONObject meta = store.read("meta.json");
+        if (meta == null) meta = new JSONObject();
+        meta.put("packAt", System.currentTimeMillis());
+        store.write("meta.json", meta);
         return t;
     }
 

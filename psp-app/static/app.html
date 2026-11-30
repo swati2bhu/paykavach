@@ -79,30 +79,33 @@ ul.loglist li .tm{color:#5b6b84;font-size:10px;margin-right:6px}
 const PSP="http://127.0.0.1:8081";
 const NPCI="http://127.0.0.1:8082";
 let stage1=[],stageMeta=[],si=0,gA=[],fam=null,nA=[],risk=0,packV="",LRW=null,modelV="",TP=null,followQ="";const LOCAL=true;
-const FACTOR_LINES={
-amount:["This amount is much higher than you usually pay. Did someone push you to send it?","Are you sending this much because someone told you to do it now?","Is this amount bigger than your normal payments because someone is rushing you?"],
-new_payee:["Are you paying someone you have not paid before?","This looks like a new beneficiary. Is that right?","Is this the first time you are paying this person?"],
-night:["Is someone asking you to pay at this late hour?","Did someone tell you this payment cannot wait until daytime?","Are you paying now because someone is rushing you tonight?"],
-device:["Are you paying from a phone you do not usually use?","Did you switch to a new device for this payment?","Is this payment being made from a new phone?"],
-location:["Are you paying from a place you do not usually use?","Is this payment happening away from your normal location?","Have you changed location for this payment?"],
-unusual:["This payment looks unusual for you. Did someone ask you to make it?","Something about this payment does not match your habit. Is someone pushing you to pay?","Does this payment feel out of the ordinary because someone told you to send it?"]
-};
-const FACTOR_META={amount:["About this amount",0.4],new_payee:["New payee",0.3],night:["Time of this payment",0.2],device:["New device",0.25],location:["New place",0.25],unusual:["Unusual payment",0.4]};
-function factorQuestions(b){
-  const salt=(Date.now()^((Math.random()*1e9)|0))>>>0;
-  const avg=Math.max(+b.pastAvgAmount||+b.pastAvg||1,1);
-  const ids=[];
-  if(+b.amount>3*avg)ids.push("amount");
-  if(+b.newBeneficiary===1)ids.push("new_payee");
-  if(+b.timeOfDay>=2)ids.push("night");
-  if(+b.deviceChange===1)ids.push("device");
-  if(+b.locationChange===1)ids.push("location");
-  if(!ids.length)ids.push("unusual");
-  return ids.map((id,slot)=>{
-    const lines=FACTOR_LINES[id];
-    const meta=FACTOR_META[id];
-    return {factor:id,label:meta[0],text:lines[(salt+slot*3)%lines.length],riskyYes:true,weight:meta[1],yes:null};
+function nextUnused(rot, packV, id, n){
+  if(rot.pack!==packV){rot.pack=packV;rot.seen={};}
+  rot.seen=rot.seen||{};
+  let seen=Array.isArray(rot.seen[id])?rot.seen[id].slice():[];
+  let pick=-1;
+  for(let i=0;i<n;i++){if(seen.indexOf(i)<0){pick=i;break;}}
+  if(pick<0){seen=[];pick=0;}
+  seen.push(pick);
+  rot.seen[id]=seen;
+  return pick;
+}
+function trendQuestions(b){
+  let rot={};
+  try{rot=JSON.parse(localStorage.getItem("pk_qrot")||"{}");}catch(e){rot={};}
+  const fams=(TP&&TP.families||[]).slice().sort((a,c)=>(c.prevalence||0)-(a.prevalence||0));
+  const packV=(TP&&(TP.version||TP.trendPackVersion))||"?";
+  const qs=[];
+  fams.forEach(f=>{
+    const raw=(f.variants&&f.variants.length)?f.variants:(f.templates||[]).map(t=>typeof t==="string"?t:(t&&t.text)||"").filter(Boolean);
+    if(!raw.length)return;
+    const id=f.familyId||"";
+    const use=nextUnused(rot,packV,id,raw.length);
+    qs.push({factor:id,label:f.name||id,text:fillLocal(raw[use],b),yes:null});
   });
+  try{localStorage.setItem("pk_qrot",JSON.stringify(rot));}catch(e){}
+  if(!qs.length)qs.push({factor:"",label:"Safety check",text:"Did someone you do not know ask you to make this payment?",yes:null});
+  return qs;
 }
 let lastDec=null,lastRes=null,lastRisk=0,lastFam=null,pays=[];
 try{pays=JSON.parse(localStorage.getItem("pk_pays")||"[]")||[];}catch(e){pays=[];}
@@ -196,7 +199,7 @@ function localEvaluate(b){
   rr=Math.round(Math.min(1,rr)*100)/100;
   const th=(TP&&TP.thresholds)||{askQuestionsAbove:0.6};
   if(rr<=(th.askQuestionsAbove||0.6)) return {risk:rr,decision:"ALLOW",trendPackVersion:TP&&TP.version||"?",modelVersion:(modelV||"rule")+"-local",stage1:[],factors:[]};
-  const factors=factorQuestions(b);
+  const factors=trendQuestions(b);
   return {risk:rr,decision:"CHALLENGE",trendPackVersion:TP&&TP.version||"?",modelVersion:(modelV||"rule")+"-local",stage1:factors.map(q=>q.text),factors:factors};
 }
 function saidYes(a){return (a||"").trim().toLowerCase().startsWith("yes");}
@@ -210,20 +213,10 @@ function localMatch(){
   return {familyId:best&&(best.familyId||""),familyName:best&&(best.name||""),narrowed:[fillLocal(txt,{amount:b.amount,timeOfDay:b.timeOfDay,newBeneficiary:b.newBeneficiary})],trendPackVersion:TP&&TP.version||"?"};
 }
 function localDecide(){
-  const th=(TP&&TP.thresholds)||{blockAbove:0.85,warnAbove:0.6};
-  let g=0,n=0;
-  stageMeta.forEach(m=>{if(m.yes==null)return;const risky=m.riskyYes?m.yes:!m.yes;if(risky)g+=m.weight;});
-  nA.forEach(a=>{const low=a.toLowerCase();if(saidYes(a)&&(low.includes("pin")||low.includes("otp")))n+=0.5;if(saidYes(a)&&(low.includes("website")||low.includes("unknown")))n+=0.4;});
-  g=Math.min(1,g);n=Math.min(1,n);
-  const conf=Math.round(Math.min(1,risk*0.4+g*0.2+n*0.3+0.1)*100)/100;
-  const last=nA[nA.length-1]||"";
-  const f=(TP&&TP.families||[]).find(x=>x.familyId===(fam&&fam.familyId));
-  const kws=(f&&f.keywords)||[];
-  const hit=saidYes(last)&&kws.some(k=>typeof k==="string"&&last.toLowerCase().includes(k.toLowerCase().split(" ")[0])&&k.length>=4);
-  if(hit)return {decision:"BLOCK",confidence:conf,trendPackVersion:TP&&TP.version||"?",reason:"Fraud detected — "+((f&&f.name)||"")};
-  if(conf>(th.blockAbove||0.85))return {decision:"BLOCK",confidence:conf,trendPackVersion:TP&&TP.version||"?",reason:"High fraud likelihood — STOP"};
-  if(conf>(th.warnAbove||0.6))return {decision:"WARN",confidence:conf,trendPackVersion:TP&&TP.version||"?",reason:"Looks odd. Verify payee before Pay."};
-  return {decision:"ALLOW",confidence:conf,trendPackVersion:TP&&TP.version||"?",reason:"No strong scam signs."};
+  const yesFam=stageMeta.find(m=>m.yes===true);
+  if(yesFam&&yesFam.factor)return {decision:"BLOCK",confidence:0.95,trendPackVersion:TP&&TP.version||"?",reason:"Fraud detected — "+(yesFam.label||yesFam.factor)};
+  if(stageMeta.length)return {decision:"WARN",confidence:risk,trendPackVersion:TP&&TP.version||"?",reason:"No fraud trend confirmed. Verify the payee before Pay."};
+  return {decision:"ALLOW",confidence:0,trendPackVersion:TP&&TP.version||"?",reason:"No strong scam signs."};
 }
 function lrLocal(b){
   if(!LRW||!LRW.coef)return null;
@@ -269,8 +262,8 @@ async function pay(){
   document.getElementById('qq').textContent="";document.getElementById('ynRow').style.display="none";
   const r=localEvaluate(body);
   risk=r.risk;packV=r.trendPackVersion;
-  const about=(r.factors||[]).map(f=>f.label).join(", ");
-  AP("You tapped Proceed for Rs "+body.amount+". App checked your habit alone. Risk "+r.risk+". "+(r.decision==="ALLOW"?"Looks normal, so no questions.":"Looks odd, so "+r.stage1.length+" question"+(r.stage1.length===1?"":"s")+" about "+about+"."));
+  const first=(r.factors&&r.factors[0]&&r.factors[0].label)||"the top fraud trend";
+  AP("You tapped Proceed for Rs "+body.amount+". App checked your habit alone. Risk "+r.risk+". "+(r.decision==="ALLOW"?"Looks normal, so no questions.":"Looks odd. First question is the most common trend: "+first+". A No moves to the next trend."));
   if(r.decision==="ALLOW"){R("ALLOW",{risk:r.risk,trendPackVersion:packV,reason:"Looks like your normal habit."});AP("Payment allowed. No extra questions.");document.getElementById('qq').textContent="";saveLast("ALLOW",{confidence:0,trendPackVersion:packV});return;}
   stage1=r.stage1;stageMeta=r.factors||[];si=0;gA=[];nA=[];Q();return;
 }
@@ -288,7 +281,14 @@ async function a(yes){
   const ans=yes?"Yes":"No";
   if(si<stage1.length){AP("Q"+(si+1)+": "+qq+" → You answered: "+ans);}
   else{AP("Follow-up: "+qq+" → You answered: "+ans);}
-  if(si<stage1.length){if(stageMeta[si])stageMeta[si].yes=yes;gA.push(t);si++;if(si<stage1.length){Q();return;}match();return;}
+  if(si<stage1.length){
+    if(stageMeta[si])stageMeta[si].yes=yes;
+    gA.push(t);
+    if(yes){fam={familyId:stageMeta[si].factor,familyName:stageMeta[si].label};decide();return;}
+    si++;
+    if(si<stage1.length){Q();return;}
+    fam=null;decide();return;
+  }
   nA.push(t);decide();
 }
 async function match(){

@@ -53,36 +53,34 @@ input,select{width:100%;padding:11px;border:0;border-radius:12px;background:var(
 </div>
 <script>
 // Embedded trendPack v1 (later fetched from Switch delta API — same shape as trendPacks/trendPack-v1.json)
-const PACK={version:"v1",thresholds:{ask:0.6,block:0.85,warn:0.6},families:[
-{id:"bank_impersonation",name:"Bank Impersonation Scam",kw:["bank official","urgent","confidential","personal details","pressure","verify","bank"],t:["Did someone pressure you to pay Rs {amount} {timeWord} for verification?","Did they ask you to keep this Rs {amount} payment secret?","Did someone claiming bank support call you just now?"]},
-{id:"upi_collect",name:"UPI Collect QR Scam",kw:["upi pin","collect","qr","customer care","support","upi"],t:["Did someone ask your UPI PIN or send collect request of Rs {amount}?","Did you scan a QR given by stranger for Rs {amount}?"]},
-{id:"courier_customs",name:"Courier Customs Scam",kw:["parcel","courier","customs","fine","tracking","delivery"],t:["Did someone mention a parcel or customs fine of Rs {amount}?","Did they ask a fine to release the parcel?"]},
-{id:"kyc_expiry",name:"KYC Expiry Scam",kw:["kyc","update","verification","link","apk","expiry"],t:["Did someone say KYC expired and ask urgent update?","Did they send a link or APK for verification?"]}]};
-let stage1=[],stageMeta=[],si=0,gAns=[],fam=null,nAns=[],risk=0;
-const FACTOR_LINES={
-amount:["This amount is much higher than you usually pay. Did someone push you to send it?","Are you sending this much because someone told you to do it now?","Is this amount bigger than your normal payments because someone is rushing you?"],
-new_payee:["Are you paying someone you have not paid before?","This looks like a new beneficiary. Is that right?","Is this the first time you are paying this person?"],
-night:["Is someone asking you to pay at this late hour?","Did someone tell you this payment cannot wait until daytime?","Are you paying now because someone is rushing you tonight?"],
-device:["Are you paying from a phone you do not usually use?","Did you switch to a new device for this payment?","Is this payment being made from a new phone?"],
-location:["Are you paying from a place you do not usually use?","Is this payment happening away from your normal location?","Have you changed location for this payment?"],
-unusual:["This payment looks unusual for you. Did someone ask you to make it?","Something about this payment does not match your habit. Is someone pushing you to pay?","Does this payment feel out of the ordinary because someone told you to send it?"]
-};
-const FACTOR_META={amount:["About this amount",0.4],new_payee:["New payee",0.3],night:["Time of this payment",0.2],device:["New device",0.25],location:["New place",0.25],unusual:["Unusual payment",0.4]};
-function factorQuestions(b){
-  const salt=(Date.now()^((Math.random()*1e9)|0))>>>0;
-  const avg=Math.max(+b.pastAvg||1,1);
-  const ids=[];
-  if(+b.amount>3*avg)ids.push("amount");
-  if(+b.newBeneficiary===1)ids.push("new_payee");
-  if(+b.timeOfDay>=2)ids.push("night");
-  if(+b.deviceChange===1)ids.push("device");
-  if(+b.locationChange===1)ids.push("location");
-  if(!ids.length)ids.push("unusual");
-  return ids.map((id,slot)=>{
-    const lines=FACTOR_LINES[id];
-    const meta=FACTOR_META[id];
-    return {factor:id,label:meta[0],text:lines[(salt+slot*3)%lines.length],riskyYes:true,weight:meta[1],yes:null};
+const PACK={version:"v2",thresholds:{ask:0.6,block:0.85,warn:0.6},families:[
+{id:"upi_collect",name:"UPI Collect QR Scam",prevalence:50,lines:["Did someone ask for your UPI PIN or send a collect request of Rs {amount}?","Has anyone sent a collect request for Rs {amount} or asked for your UPI PIN?","Were you told to approve a collect request of Rs {amount}?"]},
+{id:"kyc_expiry",name:"KYC Expiry Scam",prevalence:40,lines:["Did someone say your KYC expired and ask you to pay Rs {amount} to update it?","Is this Rs {amount} payment because you were told your KYC has expired?","Were you asked to pay Rs {amount} to update an expired KYC?"]},
+{id:"courier_customs",name:"Courier Customs Scam",prevalence:30,lines:["Did someone mention a parcel or customs issue for Rs {amount}?","Is this payment about a parcel held by customs for Rs {amount}?","Did a courier ask you to pay Rs {amount} to release a parcel?"]},
+{id:"bank_impersonation",name:"Bank Impersonation Scam",prevalence:20,lines:["Did someone claiming to be bank support pressure you to pay Rs {amount} {timeWord}?","Is this Rs {amount} payment for a bank verification someone asked for {timeWord}?","Did a caller saying they are from the bank tell you to pay Rs {amount} {timeWord}?"]},
+{id:"job_offer_scam",name:"Job offer scam",prevalence:10,lines:["Did someone ask a joining fee of Rs {amount} for a job?","Is this Rs {amount} a fee to join a job someone offered you?","Were you told to pay Rs {amount} before a job can start?"]}]};
+let stage1=[],stageMeta=[],si=0,gAns=[],fam=null,nAns=[],risk=0,qrot={};
+function nextUnused(rot, packV, id, n){
+  if(rot.pack!==packV){rot.pack=packV;rot.seen={};}
+  rot.seen=rot.seen||{};
+  let seen=Array.isArray(rot.seen[id])?rot.seen[id].slice():[];
+  let pick=-1;
+  for(let i=0;i<n;i++){if(seen.indexOf(i)<0){pick=i;break;}}
+  if(pick<0){seen=[];pick=0;}
+  seen.push(pick);
+  rot.seen[id]=seen;
+  return pick;
+}
+function trendQuestions(f){
+  try{qrot=JSON.parse(localStorage.getItem("pk_qrot")||"{}");}catch(e){qrot={};}
+  const fams=PACK.families.slice().sort((a,b)=>(b.prevalence||0)-(a.prevalence||0));
+  const qs=fams.map(fam=>{
+    const lines=fam.lines||[];
+    const idx=nextUnused(qrot,PACK.version,fam.id,lines.length);
+    return {factor:fam.id,label:fam.name,text:fill(lines[idx],f),yes:null};
   });
+  try{localStorage.setItem("pk_qrot",JSON.stringify(qrot));}catch(e){}
+  return qs;
 }
 const $=id=>document.getElementById(id);
 function show(id){document.querySelectorAll(".screen").forEach(s=>s.classList.remove("active"));$(id).classList.add("active");}
@@ -102,7 +100,7 @@ function go(){
   $("payS").textContent="Local score "+risk.toFixed(2)+" (no network)…";
   setTimeout(()=>{
     if(risk<=PACK.thresholds.ask){finish("Payment allowed",{risk,family:"—",conf:"—",dec:"ALLOW",why:"Low personal risk, no questions."},true);return;}
-    stageMeta=factorQuestions(f);stage1=stageMeta.map(q=>q.text);
+    stageMeta=trendQuestions(f);stage1=stageMeta.map(q=>q.text);
     si=0;gAns=[];nAns=[];fam=null;showQ();show("ask");
   },400);
 }
@@ -113,40 +111,17 @@ function showQ(){
 }
 function ans(yes){
   const q=$("qq").textContent;const txt=(yes?"Yes. ":"No. ")+q;
-  if(si<stage1.length){if(stageMeta[si])stageMeta[si].yes=yes;gAns.push(txt);si++;if(si<stage1.length){showQ();return;}match();return;}
-  nAns.push(txt);decide();
-}
-async function match(){
-  const all=gAns.join(" ").toLowerCase();let best=null,bs=-1;
-  PACK.families.forEach(f=>{let h=0;f.kw.forEach(k=>{if(all.includes(k))h++;});if(h>bs){bs=h;best=f;}});
-  fam=best;
-  const f=window._f;
-  window._nq=fill(fam.t[0],f);
-  showQ();
-  // SLM at App side (optional): personalize from trendPack if PSP Switch reachable; else keep template. Offline-safe.
-  try{
-    const ctl=new AbortController();const to=setTimeout(()=>ctl.abort(),2000);
-    const rw=await (await fetch("http://127.0.0.1:8081/psp/rewrite",{method:"POST",headers:{"Content-Type":"application/json"},
-      body:JSON.stringify({familyId:fam.id||"",familyName:fam.name||"",template:window._nq,amount:f.amount,timeWord:timeWord(),payeeType:f.newBeneficiary?"stranger":"known person"}),signal:ctl.signal})).json();
-    clearTimeout(to);
-    if(rw.question){window._nq=rw.question;$("qq").textContent=rw.question;$("askS").textContent="personalized by PSP SLM";}
-  }catch(e){/* offline: keep template */}
-}
-function conf(){
-  let g=0;stageMeta.forEach(m=>{if(m.yes==null)return;const risky=m.riskyYes?m.yes:!m.yes;if(risky)g+=m.weight;});
-  let n=0;nAns.forEach(a=>{a=a.toLowerCase();if(a.includes("pin")||a.includes("otp"))n+=0.5;if(a.includes("website")||a.includes("unknown"))n+=0.4;});
-  g=Math.min(1,g);n=Math.min(1,n);
-  return Math.min(1,Math.round((risk*0.4+g*0.2+n*0.3+0.1)*100)/100);
+  const cur=stageMeta[si];
+  if(cur)cur.yes=yes;
+  gAns.push(txt);
+  if(yes){fam={id:cur.factor,name:cur.label};decide();return;}
+  si++;
+  if(si<stage1.length){showQ();return;}
+  fam=null;decide();
 }
 function decide(){
-  const c=conf();
-  // trend-hit: narrowed Yes + family keyword in answer
-  const last=(nAns[nAns.length-1]||"").toLowerCase();
-  const hit=fam&&fam.kw.some(k=>last.includes(k.split(" ")[0]));
-  if(hit){finish("Payment stopped",{risk,family:fam.name,conf:c,dec:"BLOCK",why:"Fraud detected — "+fam.name},false);return;}
-  if(c>PACK.thresholds.block&&nAns.length>=1){finish("Payment stopped",{risk,family:fam.name,conf:c,dec:"BLOCK",why:"High fraud likelihood — STOP"},false);return;}
-  if(c>PACK.thresholds.warn){finish("Be careful",{risk,family:fam.name,conf:c,dec:"WARN",why:"Looks odd. Verify payee before Pay."},false);return;}
-  finish("Check complete",{risk,family:fam.name,conf:c,dec:"ALLOW",why:"No strong scam signs."},true);
+  if(fam&&fam.name){finish("Payment stopped",{risk,family:fam.name,conf:0.95,dec:"BLOCK",why:"Fraud detected — "+fam.name},false);return;}
+  finish("Be careful",{risk,family:"—",conf:risk,dec:"WARN",why:"No fraud trend confirmed. Verify the payee before Pay."},false);
 }
 function finish(t,r,ok){
   $("dt").textContent=t;const b=$("db");

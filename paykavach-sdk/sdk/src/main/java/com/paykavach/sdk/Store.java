@@ -14,6 +14,7 @@ import java.nio.charset.StandardCharsets;
  * filesDir/paykavach/pack.json   — fraudPack
  * filesDir/paykavach/habit.json  — locked past avg
  * filesDir/paykavach/pays.json   — local ALLOW/WARN/BLOCK list
+ * filesDir/paykavach/meta.json   — last pack pull time (background only)
  */
 final class Store {
     private final File dir;

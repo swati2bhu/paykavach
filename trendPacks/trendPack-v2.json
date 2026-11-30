@@ -8,7 +8,13 @@
   "families": [
     {
       "familyId": "bank_impersonation",
+      "prevalence": 20,
       "name": "Bank Impersonation Scam",
+      "variants": [
+        "Did someone claiming to be bank support pressure you to pay Rs {amount} {timeWord}?",
+        "Is this Rs {amount} payment for a bank verification someone asked for {timeWord}?",
+        "Did a caller saying they are from the bank tell you to pay Rs {amount} {timeWord}?"
+      ],
       "keywords": [
         "bank official",
         "urgency",
@@ -46,7 +52,13 @@
     },
     {
       "familyId": "upi_collect",
+      "prevalence": 50,
       "name": "UPI Collect QR Scam",
+      "variants": [
+        "Did someone ask for your UPI PIN or send a collect request of Rs {amount}?",
+        "Has anyone sent a collect request for Rs {amount} or asked for your UPI PIN?",
+        "Were you told to approve a collect request of Rs {amount}?"
+      ],
       "keywords": [
         "upi pin",
         "collect request",
@@ -77,7 +89,13 @@
     },
     {
       "familyId": "courier_customs",
+      "prevalence": 30,
       "name": "Courier Customs Scam",
+      "variants": [
+        "Did someone mention a parcel or customs issue for Rs {amount}?",
+        "Is this payment about a parcel held by customs for Rs {amount}?",
+        "Did a courier ask you to pay Rs {amount} to release a parcel?"
+      ],
       "keywords": [
         "parcel",
         "courier",
@@ -109,7 +127,13 @@
     },
     {
       "familyId": "kyc_expiry",
+      "prevalence": 40,
       "name": "KYC Expiry Scam",
+      "variants": [
+        "Did someone say your KYC expired and ask you to pay Rs {amount} to update it?",
+        "Is this Rs {amount} payment because you were told your KYC has expired?",
+        "Were you asked to pay Rs {amount} to update an expired KYC?"
+      ],
       "keywords": [
         "kyc update",
         "kyc expiry",
@@ -141,7 +165,13 @@
     },
     {
       "familyId": "job_offer_scam",
+      "prevalence": 10,
       "name": "Job offer scam",
+      "variants": [
+        "Did someone ask a joining fee of Rs {amount} for a job?",
+        "Is this Rs {amount} a fee to join a job someone offered you?",
+        "Were you told to pay Rs {amount} before a job can start?"
+      ],
       "keywords": [
         "urgent",
         "job offer",

@@ -34,6 +34,15 @@ pre{background:#0b1220;color:#e8eef7;padding:12px 14px;border-radius:10px;overfl
 ol.flow{margin:8px 0 0;padding-left:20px}
 ol.flow li{margin:8px 0}
 .note{font-size:13px;color:var(--muted)}
+.seq{background:#fff;border:1px solid var(--line);border-radius:12px;padding:14px 12px 8px;margin:12px 0;overflow-x:auto}
+.seq .heads,.seq .row{display:grid;grid-template-columns:88px 1fr 88px 1fr 72px 1fr 72px 1fr 72px;align-items:center;min-width:720px}
+.seq .heads{font-size:11px;font-weight:800;color:var(--teal-d);text-align:center;margin-bottom:4px}
+.seq .row{min-height:34px;font-size:12px}
+.seq .who{text-align:center;color:#9aa7bd;font-size:10px}
+.seq .msg{background:#e8f7f5;color:#0b5c56;border-radius:8px;padding:4px 8px;margin:3px 4px}
+.seq .msg.local{background:#eef3f8;color:#243047}
+.seq .msg.none{background:#fdecec;color:#7a1212}
+.seq h3{margin-top:18px}
 @media print{body{background:#fff}.wrap{max-width:none;padding:12px}.card{break-inside:avoid}h2{break-after:avoid}}
 </style>
 </head>
@@ -56,8 +65,10 @@ ol.flow li{margin:8px 0}
   <li><a href="#idea">Idea</a></li>
   <li><a href="#pieces">What the solution is made of</a></li>
   <li><a href="#pay">Payment pipeline</a></li>
+  <li><a href="#flows">Transaction flows</a></li>
   <li><a href="#score">How risk is scored</a></li>
   <li><a href="#questions">How the question is chosen and shown</a></li>
+  <li><a href="#pack">How the fraud pack asks the follow-up</a></li>
   <li><a href="#habit">What the phone remembers about the user</a></li>
   <li><a href="#llm">Where an LLM fits</a></li>
   <li><a href="#apis">APIs the bank must host</a></li>
@@ -103,7 +114,40 @@ ol.flow li{margin:8px 0}
 </ol>
 <div class="rule">Later, when the app is open, the phone may call the bank: pull weights, pull the fraud pack, and report a fraud outcome. Those calls are not on the Pay button.</div>
 
-<h2 id="score">4. How risk is scored</h2>
+<h2 id="flows">4. Transaction flows</h2>
+<p>Three separate flows. Pay never waits on the bank or on NPCI. The app calls the SDK. Only the background flow leaves the phone, and only as far as the bank.</p>
+
+<h3>A. App open — refresh the question list</h3>
+<p>At most once a day. <code>pullPackIfDue()</code> skips the network when <code>pack.json</code> is younger than 24 hours.</p>
+<div class="seq">
+  <div class="heads"><span>User</span><span></span><span>UPI app</span><span></span><span>SDK</span><span></span><span>PSP</span><span></span><span>NPCI</span></div>
+  <div class="row"><span class="who">opens app</span><div class="msg">open</div><span class="who"></span><div></div><span></span><div></div><span></span><div></div><span></span></div>
+  <div class="row"><span></span><div></div><span class="who"></span><div class="msg local">pullPackIfDue()</div><span class="who">once a day</span><div></div><span></span><div></div><span></span></div>
+  <div class="row"><span></span><div></div><span></span><div></div><span class="who"></span><div class="msg">GET /psp/trendPack</div><span class="who">bank cache</span><div></div><span></span></div>
+  <div class="row"><span></span><div></div><span></span><div></div><span class="who">saves pack.json</span><div class="msg local">variants + prevalence</div><span></span><div></div><span></span></div>
+</div>
+<p class="note">The bank already holds the pack. Filling that cache is a separate, earlier step: PSP calls NPCI <code>GET /packs/current</code> when an operator syncs or a new pack is published. That arrow is not on the customer’s phone, and it is not once per payment.</p>
+
+<h3>B. Pay — on the phone only</h3>
+<div class="seq">
+  <div class="heads"><span>User</span><span></span><span>UPI app</span><span></span><span>SDK</span><span></span><span>PSP</span><span></span><span>NPCI</span></div>
+  <div class="row"><span class="who">taps Pay</span><div class="msg">amount + flags</div><span class="who"></span><div class="msg local">evaluate()</div><span class="who">score local</span><div class="msg none">no call</div><span></span><div class="msg none">no call</div><span></span></div>
+  <div class="row"><span class="who">score ≤ 0.6</span><div class="msg local">ALLOW, no question</div><span></span><div></div><span></span><div></div><span></span><div></div><span></span></div>
+  <div class="row"><span class="who">score &gt; 0.6</span><div class="msg">one saved question</div><span class="who">shows it</span><div class="msg local">currentQuestion()</div><span></span><div></div><span></span><div></div><span></span></div>
+  <div class="row"><span class="who">taps Yes</span><div class="msg">answer(true)</div><span class="who"></span><div class="msg local">BLOCK that fraud</div><span></span><div class="msg none">no call</div><span></span><div class="msg none">no call</div><span></span></div>
+  <div class="row"><span class="who">taps No</span><div class="msg">answer(false)</div><span class="who">next family</span><div class="msg local">next saved line</div><span></span><div></div><span></span><div></div><span></span></div>
+  <div class="row"><span class="who">No to all</span><div class="msg local">WARN, pay held</div><span></span><div></div><span></span><div class="msg none">no call</div><span></span><div class="msg none">no call</div><span></span></div>
+</div>
+
+<h3>C. After Pay — fraud report, still not during the tap</h3>
+<div class="seq">
+  <div class="heads"><span>User</span><span></span><span>UPI app</span><span></span><span>SDK</span><span></span><span>PSP</span><span></span><span>NPCI</span></div>
+  <div class="row"><span class="who">later</span><div class="msg">report, if fraud</div><span class="who"></span><div class="msg local">reportFraud()</div><span class="who"></span><div class="msg">POST /psp/outcome</div><span class="who">queue</span><div></div><span></span></div>
+  <div class="row"><span></span><div></div><span></span><div></div><span></span><div class="msg none">phone waits</span><span class="who">operator</span><div class="msg">POST /reports/outcome</div><span class="who">inbox</span></div>
+</div>
+<p>NPCI’s LLM, if used, sits before flow A. It drafts <code>variants</code> for a fraud family. NPCI approves them and publishes the pack. The phone only downloads that file.</p>
+
+<h2 id="score">5. How risk is scored</h2>
 <p>Seven features, in this order: amount, new beneficiary, time of day, device change, location change, past average amount, past frequency.</p>
 <p>When weights are on the phone:</p>
 <pre>risk = sigmoid(intercept + sum of coefficient × feature)</pre>
@@ -113,16 +157,13 @@ ol.flow li{margin:8px 0}
 <table>
   <tr><th>Risk</th><th>Result</th></tr>
   <tr><td>At or below 0.6 (<code>askQuestionsAbove</code>)</td><td>ALLOW. No questions.</td></tr>
-  <tr><td>Above 0.6</td><td>Ask the pattern questions, then decide.</td></tr>
+  <tr><td>Above 0.6</td><td>Ask the fraud-pack questions, one family at a time, then decide.</td></tr>
 </table>
-<p>After the answers, confidence is:</p>
-<pre>confidence = risk × 0.4 + pattern signals × 0.2 + follow-up signals × 0.3 + 0.1</pre>
 <table>
   <tr><th>After answers</th><th>Result</th></tr>
-  <tr><td>Follow-up Yes matches the scam family</td><td>BLOCK</td></tr>
-  <tr><td>Confidence above 0.85</td><td>BLOCK</td></tr>
-  <tr><td>Confidence above 0.6</td><td>WARN</td></tr>
-  <tr><td>Otherwise</td><td>ALLOW</td></tr>
+  <tr><td>Yes on a family question</td><td>BLOCK. “Fraud detected — ” plus that family’s name. Later families are not asked.</td></tr>
+  <tr><td>No on every family</td><td>WARN. No scam is named. The payment stays held for a payee check. A string of Nos does not clear it.</td></tr>
+  <tr><td>Score at or below 0.6</td><td>ALLOW. No questions were shown.</td></tr>
 </table>
 <p>The cut-offs live in the trend pack, not in the formula. Editing <code>trendPack-v2.json</code> changes 0.6 and 0.85. Restart the PSP after a hand edit so it drops its in-memory copy, then pull the pack again on the app.</p>
 <div class="card">
@@ -130,24 +171,21 @@ ol.flow li{margin:8px 0}
   <p>A new beneficiary adds about 0.15 on the point rule, so the score stays near 0.25. The customer sees a question only when the score is already above 0.6, usually because the amount is far above habit or several flags are on together.</p>
 </div>
 
-<h2 id="questions">5. How the question is chosen and shown</h2>
-<p>The sentences are fixed lists in <code>Engine.java</code>. There is no model call on this path. <code>questionsFor()</code> checks the pattern and picks one line from the matching list. The same payment keeps that line. The next payment can show different words. Yes is the risky answer on every line.</p>
-<table>
-  <tr><th>What raised the score</th><th>List in Engine.java</th><th>Example the customer can see</th></tr>
-  <tr><td>Amount above 3× usual</td><td><code>AMOUNT</code></td><td>This amount is much higher than you usually pay. Did someone push you to send it?</td></tr>
-  <tr><td>New payee</td><td><code>NEW_PAYEE</code></td><td>Are you paying someone you have not paid before?</td></tr>
-  <tr><td>Night</td><td><code>NIGHT</code></td><td>Is someone asking you to pay at this late hour?</td></tr>
-  <tr><td>New device</td><td><code>DEVICE</code></td><td>Are you paying from a phone you do not usually use?</td></tr>
-  <tr><td>New place</td><td><code>LOCATION</code></td><td>Are you paying from a place you do not usually use?</td></tr>
-  <tr><td>Score is high and none of the above fired</td><td><code>UNUSUAL</code></td><td>This payment looks unusual for you. Did someone ask you to make it?</td></tr>
-</table>
-<p>Order on screen is the table order. On the demo form (₹5,000 against a ₹800 habit, new payee, night, new device, new place) the <b>amount</b> question is first. The new-payee question is second.</p>
-<p>Each line has a hidden tag: the factor, and the fact that Yes is risky. The decision uses that tag. Rewording the sentence does not change the score.</p>
-<p>The app shows the string from <code>PayKavach.currentQuestion()</code>. It does not build the sentence itself.</p>
+<h2 id="questions">6. How the question is chosen and shown</h2>
+<p>The habit score only decides whether to ask. Above 0.6, the questions themselves come from the fraud pack. Below or at 0.6, the customer sees nothing.</p>
+<p>Families are sorted by <code>prevalence</code> in <code>trendPack-v2.json</code>. The highest number is asked first. In the current pack that order is UPI collect (50), KYC expiry (40), courier customs (30), bank impersonation (20), job offer (10).</p>
+<ol class="flow">
+  <li>Show the top family’s question. The meaning is that scam. The sentence is one of that family’s <code>variants</code>.</li>
+  <li><b>Yes</b> confirms that fraud. The other families are not asked. The decision is BLOCK, for example “Fraud detected — UPI Collect QR Scam”.</li>
+  <li><b>No</b> drops that family and shows the next prevalence. Parcel is asked only if UPI collect and KYC were both No.</li>
+  <li>If every family is No, no trend is confirmed. The decision is WARN: verify the payee. The payment is not labeled as a named scam.</li>
+</ol>
+<p>The SDK does not write questions. <code>variants</code> in the pack is the list. <code>currentQuestion()</code> hands one saved sentence to the app. The phone records which lines this user has already seen in <code>qrot.json</code> and skips them. The same payment keeps the same sentence. When every line for that family has been shown, the list starts again, so with the three lines in pack v2 the fourth risky payment repeats the first sentence. More lines, or a new pack version, are how that sentence changes again. A new pack version clears the seen-list, because the sentences may have been replaced.</p>
+<p><code>answer(true)</code> returns an empty string, which means call <code>decide()</code>. <code>answer(false)</code> returns the next trend, or empty when the list is finished.</p>
 <pre>PayKavach.init(context, pspBaseUrl, "psp-uat-01");
 // app open, not on the Pay button
 PayKavach.get().pullModel();
-PayKavach.get().pullPack();
+PayKavach.get().pullPackIfDue();
 
 EvaluateResult ev = PayKavach.get().evaluate(features);
 if (!ev.needsQuestions()) {
@@ -162,27 +200,32 @@ if (!ev.needsQuestions()) {
 }</pre>
 <p>The demo page <code>psp-app/static/pay.html</code> copies the same lists in the browser. <code>showQ()</code> writes the sentence into the question element. That page is for a lab demo. BHIM and PhonePe integrate the AAR, not this page.</p>
 
-<h2 id="habit">6. What the phone remembers about the user</h2>
+<h2 id="pack">7. Worked example from the pack</h2>
+<p>Score is above 0.6 on a ₹5,000 payment. The first screen is the top trend, UPI collect. One of these three, and the next payment uses the next line:</p>
+<div class="card">Did someone ask for your UPI PIN or send a collect request of Rs 5000?</div>
+<p>The customer taps <b>No</b>. UPI collect is dropped. The next screen is KYC (prevalence 40). They tap <b>No</b> again. KYC is dropped. The next screen is courier:</p>
+<div class="card">Did someone mention a parcel or customs issue for Rs 5000?</div>
+<p>They tap <b>Yes</b>. Courier is confirmed. The result is <b>BLOCK</b> — “Fraud detected — Courier Customs Scam”. Bank impersonation and job offer are not asked.</p>
+<p>On the next risky payment the UPI collect sentence is the next unused line, for example “Were you told to approve a collect request of Rs 5000?”. The meaning is still UPI collect. After the three saved lines have each been shown once, the first line is used again until NPCI publishes a pack with more <code>variants</code>. Changing <code>prevalence</code> changes which fraud is asked first. The phone picks that up on the next <code>pullPack()</code>.</p>
+<div class="rule">The order and the meanings are the same on every phone, because they come from one shared pack. A fraudster can still say “if it mentions a collect request, tap No.” Different words stop a script that depends on one exact sentence. They do not stop a script that depends on the meaning. Nos do not turn the payment into ALLOW.</div>
+
+<h2 id="habit">8. What the phone remembers about the user</h2>
 <p>One habit per phone, not a set of named patterns such as “night payer” or “salary-day payer”.</p>
 <table>
   <tr><th>File on the phone</th><th>Contents</th></tr>
   <tr><td><code>habit.json</code></td><td>Usual amount and usual payment count. Default usual amount is 800 until a model pull. WARN and BLOCK do not raise the average.</td></tr>
   <tr><td><code>pays.json</code></td><td>Last 20 finished payments: amount, new payee, time of day, decision. Device and place are used in the live score and then dropped.</td></tr>
   <tr><td><code>model.json</code></td><td>One weight set: seven coefficients and one intercept, plus the habit numbers from the bank.</td></tr>
-  <tr><td><code>pack.json</code></td><td>Last fraud pack: thresholds and scam families.</td></tr>
+  <tr><td><code>pack.json</code></td><td>Last fraud pack: thresholds, prevalence, and the three wordings for each scam.</td></tr>
+  <tr><td><code>qrot.json</code></td><td>Pack version, and the variant indexes already shown to this user for each family. The next payment skips those sentences.</td></tr>
 </table>
 
-<h2 id="llm">7. Where an LLM fits</h2>
-<div class="warnbox">The SDK does not call an LLM. Pattern questions come from the lists in <code>Engine.java</code>.</div>
-<p>The only language-model call in this lab is optional and off the phone. After the pattern questions, the demo page may ask the PSP to reword the scam-family follow-up:</p>
-<ul>
-  <li>Page: <code>psp-app/static/pay.html</code> calls <code>POST /psp/rewrite</code> on port 8081.</li>
-  <li>Server: <code>psp-switch/app.py</code> calls Phi-3 at <code>http://127.0.0.1:11434</code>.</li>
-  <li>If the PSP or Phi-3 is down, the original follow-up line is kept.</li>
-</ul>
-<p>A small model can be added inside the SDK later. The sound place for it is in the background: it writes extra wordings for a factor the rule already chose, and Pay only reads a saved line. The rule still chooses the pattern and which answer is risky. Running a model on the Pay tap adds a wait on low-end phones and can flip the meaning of Yes.</p>
+<h2 id="llm">9. Where an LLM fits</h2>
+<div class="okbox">The SDK does not call an LLM. It only reads <code>variants</code> from the pack and shows one saved sentence.</div>
+<p>NPCI can use an LLM while building the pack, before it is published. The model drafts more Yes/No lines for a fraud family. The meaning stays the same, and Yes still means “this is that fraud.” NPCI approves the lines and puts them in <code>variants</code>. One shared list goes to every phone. A model does not write a private sentence per user.</p>
+<p>This lab also has <code>POST /psp/rewrite</code> in <code>psp-switch/app.py</code>, which can ask Phi-3 on the PC to reword one line. The Pay path does not call it. Pay fails closed to the sentences already in the pack.</p>
 
-<h2 id="apis">8. APIs the bank must host</h2>
+<h2 id="apis">10. APIs the bank must host</h2>
 <p>The phone talks only to the PSP. Production Pay must not depend on the server twins <code>/psp/evaluate</code>, <code>/psp/match</code>, and <code>/psp/decide</code>. Those exist so the lab can compare results.</p>
 <table>
   <tr><th>Call</th><th>When</th><th>Purpose</th></tr>
@@ -197,14 +240,14 @@ if (!ev.needsQuestions()) {
   <li><code>POST /reports/outcome</code> — PSP forwards queued reports when an operator sends them.</li>
 </ul>
 
-<h2 id="uat">9. What to share with BHIM or PhonePe for one-user UAT</h2>
+<h2 id="uat">11. What to share with BHIM or PhonePe for one-user UAT</h2>
 <p>The app team embeds one file. They do not receive the PSP server, the NPCI switch, or the HTML demos.</p>
 <ol class="flow">
   <li>Build the AAR: open <code>paykavach-sdk</code> and run Gradle <code>:sdk:assembleRelease</code>. Output: <code>sdk/build/outputs/aar/sdk-release.aar</code>. Share it as <code>paykavach-sdk-v1.aar</code>.</li>
   <li>They add <code>implementation files("libs/paykavach-sdk-v1.aar")</code>.</li>
   <li>Give them a UAT base URL the phone can open over HTTPS. <code>127.0.0.1</code> on the phone is the phone, not your PC.</li>
   <li>Give them one id string, for example <code>psp-uat-01</code>, passed to <code>PayKavach.init</code>.</li>
-  <li>Give them the call order in section 5. <code>pullModel</code> and <code>pullPack</code> run when the app opens. <code>evaluate</code>, <code>answer</code>, and <code>decide</code> run on Pay with no network.</li>
+  <li>Give them the call order in section 6. <code>pullModel</code> and <code>pullPackIfDue</code> run when the app opens, at most once a day for the pack. <code>evaluate</code>, <code>answer</code>, and <code>decide</code> run on Pay with no network. Section 4 is the sequence.</li>
 </ol>
 <p>Your UAT PSP must already answer, for that one user:</p>
 <ul>
@@ -214,7 +257,7 @@ if (!ev.needsQuestions()) {
 </ul>
 <p>Until the first two pulls succeed, the phone can still score with the built-in amount rule. It will not yet have this user’s habit or the fraud pack. Minimum SDK is Android 24. The library already declares the internet permission for the background pulls.</p>
 
-<h2 id="lab">10. Lab layout and how to run it</h2>
+<h2 id="lab">12. Lab layout and how to run it</h2>
 <table>
   <tr><th>Folder</th><th>What it is</th><th>Port in this lab</th></tr>
   <tr><td><code>paykavach-sdk/</code></td><td>Android library</td><td>—</td></tr>

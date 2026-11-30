@@ -178,28 +178,48 @@ FACTOR_META = {
     "unusual": ("Unusual payment", 0.40),
 }
 
-def factor_questions(f: PayFeatures):
-    salt = (int(time.time() * 1000) ^ random.randint(0, 1_000_000)) & 0x7FFFFFFF
-    avg = max(f.pastAvgAmount, 1)
-    ids = []
-    if f.amount > 3 * avg:
-        ids.append("amount")
-    if f.newBeneficiary == 1:
-        ids.append("new_payee")
-    if f.timeOfDay >= 2:
-        ids.append("night")
-    if f.deviceChange == 1:
-        ids.append("device")
-    if f.locationChange == 1:
-        ids.append("location")
-    if not ids:
-        ids.append("unusual")
+_qrot = {"pack": None, "seen": {}}
+
+def _family_lines(fam):
+    variants = fam.get("variants") if isinstance(fam.get("variants"), list) else []
+    lines = [x for x in variants if isinstance(x, str) and x]
+    if lines:
+        return lines
     out = []
-    for slot, fid in enumerate(ids):
-        lines = FACTOR_LINES[fid]
-        label, weight = FACTOR_META[fid]
-        text = lines[(salt + slot * 3) % len(lines)]
-        out.append({"factor": fid, "label": label, "text": text, "riskyYes": True, "weight": weight})
+    for t in fam.get("templates") or []:
+        if isinstance(t, str) and t:
+            out.append(t)
+        elif isinstance(t, dict) and t.get("text"):
+            out.append(t["text"])
+    return out
+
+def factor_questions(f: PayFeatures):
+    """One line per family, highest prevalence first. Next call uses the next wording."""
+    ver, p = pack()
+    tw = "tonight" if f.timeOfDay >= 2 else "today"
+    pt = "stranger" if f.newBeneficiary == 1 else "known person"
+    fams = [x for x in p.get("families", []) if isinstance(x, dict)]
+    fams.sort(key=lambda x: int(x.get("prevalence") or 0), reverse=True)
+    out = []
+    for fam in fams:
+        lines = _family_lines(fam)
+        if not lines:
+            continue
+        fid = fam.get("familyId") or ""
+        if _qrot.get("pack") != ver:
+            _qrot["pack"] = ver
+            _qrot["seen"] = {}
+        seen = list((_qrot.get("seen") or {}).get(fid) or [])
+        unused = [i for i in range(len(lines)) if i not in seen]
+        if not unused:
+            seen = []
+            idx = 0
+        else:
+            idx = unused[0]
+        seen.append(idx)
+        _qrot["seen"][fid] = seen
+        text = lines[idx].replace("{amount}", str(int(f.amount))).replace("{timeWord}", tw).replace("{payeeType}", pt)
+        out.append({"factor": fid, "label": fam.get("name") or fid, "text": text, "riskyYes": True, "weight": 1.0, "prevalence": fam.get("prevalence") or 0})
     return out
 
 @app.post("/psp/evaluate")
@@ -243,6 +263,11 @@ def decide(d: DecideIn):
     if d.factorMarks:
         g = 0.0
         for m in d.factorMarks:
+            if m.yes and m.riskyYes and m.factor:
+                ver, p = pack()
+                fam = next((x for x in p.get("families", []) if x.get("familyId") == m.factor), None)
+                name = (fam or {}).get("name") or m.factor
+                return {"decision": "BLOCK", "confidence": 0.95, "trendPackVersion": ver, "reason": "Fraud detected — %s" % name, "familyId": m.factor}
             risky = m.yes if m.riskyYes else (not m.yes)
             if risky:
                 g += m.weight
